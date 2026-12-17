@@ -56,26 +56,28 @@
                 </div>
             </div>
 
-            <div class="top-profile-bar" onclick="toggleTopProfileMenu(event)" title="Меню аккаунта">
-                <div id="topProfileAvatar" class="top-avatar-circle">Ф</div>
-                <span id="topProfileName" class="top-profile-name">Фоделев</span>
-                <span style="color: #888; font-size: 11px;">▼</span>
+            <div style="position: relative;">
+                <div class="top-profile-bar" onclick="toggleTopProfileMenu(event)" title="Меню аккаунта">
+                    <div id="topProfileAvatar" class="top-avatar-circle">Ф</div>
+                    <span id="topProfileName" class="top-profileName">Фоделев</span>
+                    <span style="color: #888; font-size: 11px;">▼</span>
+                </div>
+                <div id="topProfileDropdown" class="profile-dropdown-menu">
+                    <button class="dropdown-item-btn" onclick="openProfileFromMenu()">
+                        <span>👤 Мой профиль</span>
+                    </button>
+                    <div class="dropdown-divider"></div>
+                    <div class="dropdown-section-label">Аккаунты и заглушки</div>
+                    <div id="testAccountsList"></div>
+                    <button class="create-dummy-btn" onclick="createDummyAccount()">+ Создать заглушку</button>
+                    <div class="dropdown-divider"></div>
+                    <button class="dropdown-item-btn" style="color: #f87171;" onclick="logoutUser()">
+                        <span>🚪 Выйти из аккаунта</span>
+                    </button>
+                </div>
             </div>
-            <div id="topProfileDropdown" class="profile-dropdown-menu">
-                <button class="dropdown-item-btn" onclick="openProfileFromMenu()">
-                    <span>👤 Мой профиль</span>
-                </button>
-                <div class="dropdown-divider"></div>
-                <div class="dropdown-section-label">Аккаунты и заглушки</div>
-                <div id="testAccountsList"></div>
-                <button class="create-dummy-btn" onclick="createDummyAccount()">+ Создать заглушку</button>
-            </div>
-            <div class="dropdown-divider"></div>
-                <button class="dropdown-item-btn" style="color: #f87171;" onclick="logoutUser()">
-                    <span>🚪 Выйти из аккаунта</span>
-                </button>
-
         </div>
+
         <div id="feed" class="page active">
             <div class="feed-header">
                 <h2 style="margin: 0;">Общая площадь</h2>

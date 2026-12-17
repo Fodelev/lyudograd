@@ -207,51 +207,51 @@ function renderStrikesTab() {
 
 function renderCitizensTab() {
     const container = document.getElementById('adminCitizensList');
+    const searchInput = document.getElementById('citizenSearchInput');
     if (!container) return;
 
-    const query = (document.getElementById('citizenSearchInput')?.value || '').trim().toLowerCase();
-    const reg = JSON.parse(localStorage.getItem('rp_users_registry')) || {};
-    let citizens = Object.values(reg);
-
-    if (query) {
-        citizens = citizens.filter(u =>
-            u.name.toLowerCase().includes(query) ||
-            (u.username && u.username.toLowerCase().includes(query))
-        );
-    }
+    const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    const reg = JSON.parse(localStorage.getItem('rp_users_registry')) || usersRegistry || {};
+    const allUsers = Object.values(reg).filter(u => {
+        if (!query) return true;
+        return (u.name && u.name.toLowerCase().includes(query)) ||
+               (u.username && u.username.toLowerCase().includes(query));
+    });
 
     container.innerHTML = '';
-    if (citizens.length === 0) {
-        container.innerHTML = '<div class="empty-chat-hint" style="margin-top: 30px;">Жители по вашему запросу не найдены.</div>';
+    if (allUsers.length === 0) {
+        container.innerHTML = '<div class="empty-admin-hint">Жители не найдены</div>';
         return;
     }
 
-    citizens.forEach(u => {
-        const safeName = u.name.replace(/'/g, "\\'");
-        const myFaction = typeof getUserFaction === 'function' ? getUserFaction(u.name) : null;
-        const factionText = myFaction ? ' • 🚩 ' + myFaction.name : '';
+    allUsers.forEach(user => {
+        const safeName = user.name.replace(/'/g, "\\'");
+        const statusBadge = user.status === 'banned'
+            ? '<span style="color: #f87171; font-size: 12px; font-weight: bold;">🔨 Забанен</span>'
+            : (user.status === 'strike'
+                ? '<span style="color: #fbbf24; font-size: 12px; font-weight: bold;">⚠️ Страйк</span>'
+                : '<span style="color: #4ade80; font-size: 12px;">Активен</span>');
 
-        let statusBadge = '<span class="citizen-status-pill status-ok">Активен</span>';
-        if (u.status === 'strike') statusBadge = '<span class="citizen-status-pill status-strike">⚠️ Страйк</span>';
-        if (u.status === 'banned') statusBadge = '<span class="citizen-status-pill status-banned">🔨 Забанен</span>';
+        const onlineText = typeof getUserOnlineStatusHTML === 'function' ? getUserOnlineStatusHTML(user) : '';
 
-        const card = document.createElement('div');
-        card.className = 'citizen-row-card';
-        card.innerHTML =
-            '<div class="citizen-row-left">' +
-                renderAvatarHTML(u.name, false) +
-                '<div class="citizen-row-info">' +
-                    '<div>' + renderNickHTML(u.name) + ' <span style="color: #777; font-size: 12px;">@' + u.username + factionText + '</span></div>' +
-            '<div style="font-size: 12px; color: #888; margin-top: 2px;">@' + user.username + ' • ' + (typeof getUserOnlineStatusHTML === 'function' ? getUserOnlineStatusHTML(user) : '') + ' • В городе с ' + (user.joinedDate || '17 декабря 2026 г.') + '</div>' +
+        const row = document.createElement('div');
+        row.className = 'report-card';
+        row.style.display = 'flex';
+        row.style.justifyContent = 'space-between';
+        row.style.alignItems = 'center';
+        row.innerHTML =
+            '<div style="display: flex; align-items: center; gap: 12px;">' +
+                renderAvatarHTML(user.name) +
+                '<div>' +
+                    '<div>' + renderNickHTML(user.name) + ' • ' + statusBadge + '</div>' +
+                    '<div style="font-size: 12px; color: #888; margin-top: 2px;">@' + user.username + ' • ' + onlineText + ' • В городе с ' + (user.joinedDate || '17 декабря 2026 г.') + '</div>' +
                 '</div>' +
             '</div>' +
-            '<div style="display: flex; align-items: center; gap: 10px;">' +
-                statusBadge +
-                '<button class="faction-edit-btn" onclick="openUserProfile(\'' + safeName + '\')">Паспорт</button>' +
-            '</div>';
-        container.appendChild(card);
+            '<button class="faction-edit-btn" onclick="openUserProfile(\'' + safeName + '\')">Открыть паспорт</button>';
+        container.appendChild(row);
     });
 }
+
 
 function renderLogsTab() {
     const header = document.getElementById('adminLogsHeader');
