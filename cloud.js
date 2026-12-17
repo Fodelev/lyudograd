@@ -256,3 +256,50 @@ setInterval(() => {
         await initCloudSession(data.session.user.id);
     }
 })();
+// Удаление реального аккаунта из облачной базы Supabase
+async function deleteCloudAccount(targetName) {
+    const targetObj = usersRegistry[targetName];
+    if (!targetObj) return;
+
+    if (targetObj.role === 'dev') {
+        alert('⛔ Аккаунт Разработчика защищен от удаления.');
+        return;
+    }
+
+    const isSelf = targetName === currentUser.name;
+    const confirmMsg = isSelf
+        ? 'Ты уверен, что хочешь НАВСЕГДА удалить свой паспорт «' + targetName + '» из Людограда? Это действие необратимо.'
+        : 'Вы уверены, что хотите НАВСЕГДА удалить аккаунт жителя «' + targetName + '» из базы данных?';
+
+    if (!confirm(confirmMsg)) return;
+
+    // Если у аккаунта есть облачный UUID — удаляем из таблицы profiles
+    if (targetObj.id && sbClient) {
+        const { error } = await sbClient.from('profiles').delete().eq('id', targetObj.id);
+        if (error) {
+            alert('Ошибка удаления из базы: ' + error.message);
+            return;
+        }
+    }
+
+    // Вычеркиваем из локального реестра и из всех движений
+    delete usersRegistry[targetName];
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+    if (typeof cleanupDeletedUserFromFactions === 'function') {
+        cleanupDeletedUserFromFactions(targetName);
+    }
+
+    if (isSelf) {
+        await logoutUser();
+    } else {
+        if (typeof addAdminLog === 'function') {
+            addAdminLog('🗑️ Удаление аккаунта', '#ef4444', 'Разработчик <strong>' + currentUser.name + '</strong> удалил аккаунт жителя <strong>' + targetName + '</strong> из базы.');
+        }
+        alert('✅ Аккаунт «' + targetName + '» удален.');
+        openProfilePage();
+    }
+}
+
+function deleteOwnAccount() {
+    deleteCloudAccount(currentUser.name);
+}

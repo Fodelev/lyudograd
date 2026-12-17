@@ -40,50 +40,7 @@ function generateUniqueUsername(desiredText, excludeUserName = '') {
     return base + '_' + counter;
 }
 
-const defaultTestAccounts = {
-    "Фоделев": {
-        name: "Фоделев",
-        username: "fodelevv",
-        bio: "Создатель и архитектор Людограда.",
-        avatar: "",
-        banner: "",
-        role: "dev",
-        status: "active",
-        hasPosted: false,
-        joinedDate: "17 декабря 2026 г."
-    },
-    "Инспектор Управы": {
-        name: "Инспектор Управы",
-        username: "inspector",
-        bio: "Слежу за порядком на площади.",
-        avatar: "",
-        banner: "",
-        role: "admin",
-        status: "active",
-        hasPosted: false,
-        joinedDate: "17 декабря 2026 г."
-    },
-    "Бродяга Вася": {
-        name: "Бродяга Вася",
-        username: "vasya_rp",
-        bio: "Обычный житель Людограда.",
-        avatar: "",
-        banner: "",
-        role: "user",
-        status: "active",
-        hasPosted: false,
-        joinedDate: "17 декабря 2026 г."
-    }
-};
-
-let usersRegistry = JSON.parse(localStorage.getItem('rp_users_registry'));
-if (!usersRegistry) {
-    usersRegistry = defaultTestAccounts;
-    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
-} else if (!usersRegistry["Фоделев"]) {
-    usersRegistry["Фоделев"] = defaultTestAccounts["Фоделев"];
-    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
-}
+let usersRegistry = JSON.parse(localStorage.getItem('rp_users_registry')) || {};
 
 let currentUser = JSON.parse(localStorage.getItem('rp_current_user')) || usersRegistry["Фоделев"];
 
@@ -146,9 +103,18 @@ function openProfileFromMenu() {
 function renderTestAccountsMenu() {
     const list = document.getElementById('testAccountsList');
     const createBtn = document.querySelector('.create-dummy-btn');
+    const sectionLabel = document.querySelector('#topProfileDropdown .dropdown-section-label');
+    const firstDivider = document.querySelector('#topProfileDropdown .dropdown-divider');
     if (!list) return;
 
-    if (createBtn) createBtn.style.display = isStaff() ? 'block' : 'none';
+    // Разрешаем меню заглушек и переключения СТРОГО администрации
+    const allowDummies = isStaff();
+    if (createBtn) createBtn.style.display = allowDummies ? 'block' : 'none';
+    if (sectionLabel) sectionLabel.style.display = allowDummies ? 'block' : 'none';
+    if (firstDivider) firstDivider.style.display = allowDummies ? 'block' : 'none';
+    list.style.display = allowDummies ? 'block' : 'none';
+
+    if (!allowDummies) return;
 
     list.innerHTML = '';
     const roleIcons = { dev: '👑', admin: '🛡️', user: '👤' };
@@ -169,7 +135,7 @@ function renderTestAccountsMenu() {
 
         row.appendChild(btn);
 
-        if (!isProtected && isStaff()) {
+        if (!isProtected) {
             const delBtn = document.createElement('button');
             delBtn.className = 'delete-acc-btn';
             delBtn.title = 'Удалить заглушку';
@@ -184,6 +150,7 @@ function renderTestAccountsMenu() {
         list.appendChild(row);
     });
 }
+
 
 function createDummyAccount() {
     if (!isStaff()) return;
@@ -256,6 +223,7 @@ function deleteDummyAccount(accName) {
 }
 
 function switchTestAccount(accName) {
+        if (!isStaff()) return;
     syncCurrentUserToRegistry();
     const targetAcc = usersRegistry[accName];
     if (!targetAcc) return;
@@ -430,6 +398,9 @@ function renderProfile() {
             if (targetUser.status === 'strike' || targetUser.status === 'banned') {
                 buttonsHTML += '<button class="unban-btn" onclick="applyPunishment(\'' + targetUser.name + '\', \'active\')">✅ Снять ограничения</button>';
             }
+                        const safeDelName = targetUser.name.replace(/'/g, "\\'");
+            buttonsHTML += '<button class="faction-leave-btn" onclick="deleteCloudAccount(\'' + safeDelName + '\')" title="Удалить аккаунт из базы">🗑️ Удалить</button>';
+
         }
     }
     actionsBox.innerHTML = buttonsHTML;
