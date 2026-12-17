@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Людоград</title>
+    <link rel="stylesheet" href="style.css">
+     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+     
+</head>
+<body>
+
+    <div class="sidebar">
+        <h2 style="margin: 0 0 10px 0; color: #fff; font-size: 22px;">🏛️ Людоград</h2>
+        <h3>Навигация</h3>
+        
+        <button class="tab-btn active" onclick="openTab('feed', this)">
+            <span class="icon">📰</span>
+            <span>Лента</span>
+        </button>
+
+        <button class="tab-btn" onclick="openTab('chats', this)">
+            <span class="icon">💬</span>
+            <span>Беседы</span>
+        </button>
+        <button class="tab-btn" onclick="openTab('factions', this)">
+            <span class="icon">🚩</span>
+            <span>Движения</span>
+        </button>
+
+        <button class="tab-btn" onclick="openTab('suggestions', this); renderSuggestions();">
+            <span class="icon">💡</span>
+            <span>Предложения</span>
+        </button>
+
+        <button id="adminNavBtn" class="tab-btn" style="display: none; border-color: #d97706;" onclick="openTab('adminPanel', this); renderAdminPanel();">
+            <span class="icon">🛡️</span>
+            <span>Админ-панель</span>
+            <span id="adminNavBadge" class="nav-badge" style="display: none;">0</span>
+        </button>
+    </div>
+
+    <div class="main-content">
+
+        <div class="top-profile-wrapper" onclick="event.stopPropagation()">
+            <div class="top-profile-bar" onclick="toggleTopProfileMenu(event)" title="Меню аккаунта">
+                <div id="topProfileAvatar" class="top-avatar-circle">Ф</div>
+                <span id="topProfileName" class="top-profile-name">Фоделев</span>
+                <span style="color: #888; font-size: 11px;">▼</span>
+            </div>
+            <div id="topProfileDropdown" class="profile-dropdown-menu">
+                <button class="dropdown-item-btn" onclick="openProfileFromMenu()">
+                    <span>👤 Мой профиль</span>
+                </button>
+                <div class="dropdown-divider"></div>
+                <div class="dropdown-section-label">Аккаунты и заглушки</div>
+                <div id="testAccountsList"></div>
+                <button class="create-dummy-btn" onclick="createDummyAccount()">+ Создать заглушку</button>
+            </div>
+            <div class="dropdown-divider"></div>
+                <button class="dropdown-item-btn" style="color: #f87171;" onclick="logoutUser()">
+                    <span>🚪 Выйти из аккаунта</span>
+                </button>
+
+        </div>
+        <div id="feed" class="page active">
+            <div class="feed-header">
+                <h2 style="margin: 0;">Общая площадь</h2>
+                <button id="openCreatorBtn" class="open-creator-btn" onclick="toggleCreator(true)">+ Написать пост</button>
+            </div>
+
+            <div id="welcomeBanner" class="welcome-banner">
+                <strong>🏛️ Управа Людограда</strong>
+                <p>Добро пожаловать на площадь Людограда, города абсолютного безумия! Нажми «Написать пост» в правом верхнем углу ленты, чтобы сказать слово.</p>
+            </div>
+
+            <div id="postCreator" class="post-creator">
+                <div class="creator-top">
+                    <span>Новая публикация</span>
+                    <button class="close-creator-btn" onclick="toggleCreator(false)" title="Закрыть">✕</button>
+                </div>
+                <textarea id="postTextInput" placeholder="Что происходит в Людограде? Опубликовать указ, новость или манифест..."></textarea>
+                <button class="publish-btn" onclick="createPost()">Опубликовать</button>
+            </div>
+
+            <div id="postsContainer"></div>
+        </div>
+        <div id="chats" class="page">
+            <div class="chats-layout">
+                <div class="chats-sidebar">
+                    <div class="chats-sidebar-header">
+                        <strong>Беседы и каналы</strong>
+                        <button class="new-chat-btn" onclick="openChatSettingsModal(null)" title="Создать беседу">+</button>
+                    </div>
+                    <div id="chatList" class="chat-list"></div>
+                </div>
+                <div class="chat-window">
+                    <div class="chat-window-header chat-header-flex">
+                        <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                            <div id="activeChatAvatar" class="chat-avatar-circle">💬</div>
+                            <div>
+                                <h3 id="activeChatTitle">Выберите беседу</h3>
+                                <span id="activeChatDesc"></span>
+                            </div>
+                        </div>
+                        <button id="chatMembersBtn" class="chat-members-btn" style="display: none;" onclick="openChatMembersModal()">
+                            <span>👥 Участники</span>
+                            <span id="chatRequestsBadge" class="nav-badge" style="display: none;">0</span>
+                        </button>
+                    </div>
+                    <div id="pinnedMessageBar" class="pinned-bar" style="display: none;"></div>
+                    <div id="chatMessages" class="chat-messages"></div>
+                    <div id="replyPreviewBar" class="reply-preview-bar" style="display: none;"></div>
+                    <div id="chatJoinBar" class="join-bar-box" style="display: none;"></div>
+                    <div id="chatInputBar" class="chat-input-bar">
+                        <input type="text" id="chatMessageInput" class="comment-input" placeholder="Написать сообщение..." onkeydown="if(event.key==='Enter') sendChatMessage()">
+                        <button class="comment-send-btn" onclick="sendChatMessage()">Отправить</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="factions" class="page">
+            <div class="feed-header">
+                <h2 style="margin: 0;">Движения и партии</h2>
+                <button id="openFactionCreatorBtn" class="open-creator-btn" onclick="toggleFactionCreator(true)">+ Завести движение</button>
+            </div>
+
+            <div id="factionCreator" class="post-creator">
+                <div class="creator-top">
+                    <span id="factionFormTitle">Новое движение</span>
+                    <button class="close-creator-btn" onclick="toggleFactionCreator(false)" title="Закрыть">✕</button>
+                </div>
+                <input type="text" id="factionNameInput" placeholder="Название движения или партии">
+                <textarea id="factionDescInput" placeholder="Манифест, цели и лор вашего движения..."></textarea>
+                <div class="color-picker-row">
+                    <label for="factionColorInput">Цвет символики и рамки:</label>
+                    <input type="color" id="factionColorInput" value="#e04a6e">
+                </div>
+                <label class="checkbox-row">
+                    <input type="checkbox" id="factionClosedInput">
+                    <span>🔒 Закрытое движение (вступление только по приглашению)</span>
+                </label>
+                <button id="saveFactionBtn" class="publish-btn" onclick="saveFaction()">Создать движение</button>
+            </div>
+
+            <div id="factionsContainer"></div>
+        </div>
+        <div id="suggestions" class="page">
+            <div class="feed-header">
+                <h2 style="margin: 0;">💡 Предложения и баги</h2>
+                <button id="openSuggestionBtn" class="open-creator-btn" onclick="toggleSuggestionCreator(true)">+ Подать прошение</button>
+            </div>
+
+            <div id="suggestionCreator" class="post-creator">
+                <div class="creator-top">
+                    <span>Новое обращение в Управу</span>
+                    <button class="close-creator-btn" onclick="toggleSuggestionCreator(false)">✕</button>
+                </div>
+                <div class="creator-row">
+                    <select id="sugTypeSelect" class="admin-select" style="width: 200px;">
+                        <option value="suggestion">💡 Предложение</option>
+                        <option value="bug">🐞 Баг / Ошибка</option>
+                    </select>
+                    <input type="text" id="sugTitleInput" placeholder="Краткий заголовок идеи или бага">
+                </div>
+                <textarea id="sugTextInput" placeholder="Подробно опишите ваше предложение или как воспроизвести баг..."></textarea>
+                <button class="publish-btn" onclick="createSuggestion()">Опубликовать прошение</button>
+            </div>
+
+            <div class="sug-filters-bar">
+                <div class="sug-filter-group">
+                    <button class="sug-filter-btn active" onclick="setSuggestionFilter('all', this)">Все</button>
+                    <button class="sug-filter-btn" onclick="setSuggestionFilter('registered', this)">Зарегистрировано</button>
+                    <button class="sug-filter-btn" onclick="setSuggestionFilter('in_progress', this)">В разработке</button>
+                    <button class="sug-filter-btn" onclick="setSuggestionFilter('done', this)">Исполнено</button>
+                    <button class="sug-filter-btn" onclick="setSuggestionFilter('rejected', this)">Отклонено</button>
+                </div>
+                <div class="sug-filter-group">
+                    <button class="sug-owner-btn active" onclick="setSuggestionOwnerFilter(false, this)">Все</button>
+                    <button class="sug-owner-btn" onclick="setSuggestionOwnerFilter(true, this)">Мои прошения</button>
+                </div>
+            </div>
+
+            <div id="suggestionsContainer"></div>
+        </div>
+        <div id="adminPanel" class="page">
+            <h2 style="margin-top: 0;">🛡️ Админ-панель Людограда</h2>
+            <div class="admin-subtabs" style="flex-wrap: wrap;">
+                <button class="admin-subtab-btn active" onclick="openAdminSubtab('reports', this)">
+                    <span>🚨 Жалобы</span>
+                    <span id="adminReportsTabBadge" class="nav-badge" style="display: none;">0</span>
+                </button>
+                <button class="admin-subtab-btn" onclick="openAdminSubtab('strikes', this)">
+                    <span>⚖️ Очередь страйков</span>
+                    <span id="adminStrikesTabBadge" class="nav-badge" style="display: none;">0</span>
+                </button>
+                <button class="admin-subtab-btn" onclick="openAdminSubtab('citizens', this)">
+                    <span>👥 Реестр жителей</span>
+                </button>
+                <button class="admin-subtab-btn" onclick="openAdminSubtab('logs', this)">
+                    <span>📜 Журнал решений</span>
+                </button>
+                <button class="admin-subtab-btn" onclick="openAdminSubtab('suggestions', this)">
+                    <span>💡 Предложения</span>
+                </button>
+            </div>
+
+            <div id="adminSub-reports" class="admin-subpage active">
+                <div id="adminReportsList"></div>
+            </div>
+
+            <div id="adminSub-strikes" class="admin-subpage">
+                <div id="adminStrikesList"></div>
+            </div>
+
+            <div id="adminSub-citizens" class="admin-subpage">
+                <input type="text" id="citizenSearchInput" class="admin-search-input" placeholder="🔍 Поиск жителя по имени или @юзернейму..." oninput="renderCitizensTab()">
+                <div id="adminCitizensList"></div>
+            </div>
+
+            <div id="adminSub-logs" class="admin-subpage">
+                <div id="adminLogsHeader" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;"></div>
+                <div id="adminLogsList"></div>
+            </div>
+
+            <div id="adminSub-suggestions" class="admin-subpage">
+                <div id="adminSuggestionsList"></div>
+            </div>
+        </div>
+        <div id="profile" class="page">
+            <div class="passport-card">
+                <div id="passportBanner" class="passport-banner"></div>
+                <div class="passport-body">
+                    <div class="passport-top-row">
+                        <div id="passportAvatar" class="passport-avatar">Ф</div>
+                        <div id="passportActionButtons" style="display: flex; gap: 8px;"></div>
+                    </div>
+                    <div class="passport-label">Паспорт гражданина Людограда</div>
+                    <h1 id="passportName" class="passport-name">Фоделев</h1>
+                    <div id="passportMeta" class="passport-meta"></div>
+                    <div id="passportStatusAlert" class="status-alert-banner" style="display: none;"></div>
+                    <div id="passportBadges" class="passport-badges"></div>
+                    <div id="passportBio" class="passport-bio"></div>
+                    <div class="passport-stats">
+                        <div class="stat-item">
+                            <strong id="statPostsCount">0</strong>
+                            <span>Публикаций</span>
+                        </div>
+                        <div class="stat-item">
+                            <strong id="statCommentsCount">0</strong>
+                            <span>Откликов (комментариев)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="devRoleManager" class="dev-role-manager" style="display: none;"></div>
+
+            <div id="profileEditor" class="post-creator" style="margin-top: 20px;">
+                <div class="creator-top">
+                    <span>Редактирование паспорта</span>
+                    <button class="close-creator-btn" onclick="toggleProfileEditor(false)">✕</button>
+                </div>
+                <div class="creator-row">
+                    <input type="text" id="editNameInput" placeholder="Имя / Позывной персонажа">
+                    <input type="text" id="editUsernameInput" placeholder="Юзернейм (без @)">
+                </div>
+                <textarea id="editBioInput" placeholder="Описание персонажа..." style="min-height: 60px;"></textarea>
+                <div class="file-upload-row">
+                    <label class="file-btn-label">
+                        📷 Загрузить аватарку
+                        <input type="file" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 'avatar')">
+                    </label>
+                    <label class="file-btn-label">
+                        🖼️ Загрузить шапку профиля
+                        <input type="file" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 'banner')">
+                    </label>
+                </div>
+                <button class="publish-btn" onclick="saveProfileChanges()">Сохранить паспорт</button>
+            </div>
+        </div>
+
+    </div>
+    <div id="reportModal" class="modal-overlay" onclick="closeReportModal()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <div class="creator-top">
+                <strong style="color: #fbbf24; font-size: 16px;">⚠️ Пожаловаться на публикацию</strong>
+                <button class="close-creator-btn" onclick="closeReportModal()">✕</button>
+            </div>
+            <div id="reportPostPreview" class="report-preview-box"></div>
+            <input type="hidden" id="reportTargetPostId">
+            <textarea id="reportReasonInput" placeholder="Опишите суть проблемы (оскорбления, спам, нарушение правил города...)" style="min-height: 90px;"></textarea>
+            <button class="publish-btn" style="background-color: #d97706;" onclick="submitReport()">Отправить жалобу</button>
+        </div>
+    </div>
+
+    <div id="chatSettingsModal" class="modal-overlay" onclick="closeChatSettingsModal()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <div class="creator-top">
+                <strong id="chatSettingsModalTitle" style="font-size: 16px;">💬 Новая беседа</strong>
+                <button class="close-creator-btn" onclick="closeChatSettingsModal()">✕</button>
+            </div>
+            <input type="hidden" id="editChatIdInput">
+            <input type="text" id="chatTitleInput" placeholder="Название беседы или канала">
+            <textarea id="chatDescInput" placeholder="Краткое описание комнаты..." style="min-height: 60px;"></textarea>
+            <div class="file-upload-row" style="align-items: center;">
+                <label class="file-btn-label">
+                    📷 Загрузить аватарку беседы
+                    <input type="file" accept="image/*" style="display: none;" onchange="handleChatAvatarUpload(this)">
+                </label>
+                <span id="chatAvatarStatusText" style="font-size: 12px; color: #888;">Без картинки</span>
+            </div>
+            <label class="checkbox-row">
+                <input type="checkbox" id="chatPrivateInput">
+                <span>🔒 Приватная беседа (вступление только по заявке)</span>
+            </label>
+            <button class="publish-btn" onclick="saveChatSettings()">Сохранить</button>
+        </div>
+    </div>
+    <div id="chatMembersModal" class="modal-overlay" onclick="closeChatMembersModal()">
+        <div class="modal-box" onclick="event.stopPropagation()" style="max-height: 80vh; overflow-y: auto;">
+            <div class="creator-top">
+                <strong style="font-size: 16px;">👥 Участники беседы</strong>
+                <button class="close-creator-btn" onclick="closeChatMembersModal()">✕</button>
+            </div>
+            <div id="chatPendingSection" style="display: none;">
+                <div style="font-size: 12px; color: #fbbf24; font-weight: bold; margin-bottom: 6px; text-transform: uppercase;">📩 Заявки на вступление</div>
+                <div id="chatPendingList" style="margin-bottom: 14px;"></div>
+            </div>
+            <div style="font-size: 12px; color: #888; font-weight: bold; margin-bottom: 6px; text-transform: uppercase;">Состав комнаты</div>
+            <div id="chatMembersList"></div>
+        </div>
+    </div>
+    <!-- ЭКРАН ВХОДА И РЕГИСТРАЦИИ -->
+    <div id="authScreen" class="auth-overlay">
+        <div class="auth-card">
+            <div style="text-align: center; margin-bottom: 10px;">
+                <div style="font-size: 36px;">🏛️</div>
+                <h1 style="margin: 6px 0 4px 0; font-size: 24px;">Людоград</h1>
+                <p style="margin: 0; color: #888; font-size: 13px;">Город абсолютного безумия</p>
+            </div>
+
+            <div class="auth-tabs">
+                <button id="authTabLogin" class="auth-tab-btn active" onclick="switchAuthMode('login')">Вход</button>
+                <button id="authTabRegister" class="auth-tab-btn" onclick="switchAuthMode('register')">Регистрация</button>
+            </div>
+
+            <div id="authNameGroup" style="display: none;">
+                <input type="text" id="authDisplayName" placeholder="Позывной / Имя персонажа (напр. Фоделев)">
+            </div>
+            <input type="text" id="authLoginInput" placeholder="Логин (латиницей)">
+            <input type="password" id="authPasswordInput" placeholder="Пароль (минимум 6 символов)" onkeydown="if(event.key==='Enter') submitAuth()">
+            <div id="authErrorMsg" style="color: #f87171; font-size: 13px; display: none;"></div>
+            <button id="authSubmitBtn" class="publish-btn" style="width: 100%; align-self: stretch;" onclick="submitAuth()">Войти в город</button>
+        </div>
+    </div>
+
+
+    <script src="profile.js"></script>
+    <script src="feed.js"></script>
+    <script src="chats.js"></script>
+    <script src="factions.js"></script>
+    <script src="admin.js"></script>
+    <script src="suggestions.js"></script>
+    <script src="cloud.js"></script>
+</body>
+</html>

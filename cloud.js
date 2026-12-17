@@ -1,0 +1,252 @@
+const SUPABASE_URL = 'https://' + 'anunjqlblynsfphznygg' + '.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_TLiIBHtxf24AhHo1-m2y-A_jXdaKlT1';
+
+const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let authMode = 'login';
+let currentAuthUserId = null;
+
+function switchAuthMode(mode) {
+    authMode = mode;
+    document.getElementById('authTabLogin').classList.toggle('active', mode === 'login');
+    document.getElementById('authTabRegister').classList.toggle('active', mode === 'register');
+    document.getElementById('authNameGroup').style.display = mode === 'register' ? 'block' : 'none';
+    document.getElementById('authSubmitBtn').textContent = mode === 'register' ? 'Получить паспорт и войти' : 'Войти в город';
+    document.getElementById('authErrorMsg').style.display = 'none';
+}
+
+function showAuthError(msg) {
+    const errEl = document.getElementById('authErrorMsg');
+    errEl.textContent = msg;
+    errEl.style.display = 'block';
+}
+
+async function submitAuth() {
+    const rawLogin = document.getElementById('authLoginInput').value.trim().toLowerCase();
+    const password = document.getElementById('authPasswordInput').value;
+    const displayName = document.getElementById('authDisplayName').value.trim();
+
+    if (!rawLogin || !password) {
+        showAuthError('Заполни логин и пароль!');
+        return;
+    }
+    if (password.length < 6) {
+        showAuthError('Пароль должен быть не короче 6 символов.');
+        return;
+    }
+
+    const cleanLogin = rawLogin.replace(/[^a-z0-9_]/g, '');
+    if (!cleanLogin) {
+        showAuthError('Логин должен содержать английские буквы или цифры.');
+        return;
+    }
+    const fakeEmail = cleanLogin + '@gmail.com';
+
+    const btn = document.getElementById('authSubmitBtn');
+    btn.disabled = true;
+    btn.textContent = 'Подключение к Управе...';
+
+    try {
+        if (authMode === 'register') {
+            if (!displayName) {
+                showAuthError('Введи имя / позывной персонажа!');
+                btn.disabled = false;
+                btn.textContent = 'Получить паспорт и войти';
+                return;
+            }
+
+            const { data: existingName } = await sbClient.from('profiles').select('id').eq('name', displayName).maybeSingle();
+            if (existingName) {
+                showAuthError('Житель с таким именем уже существует!');
+                btn.disabled = false;
+                btn.textContent = 'Получить паспорт и войти';
+                return;
+            }
+
+            const { data: signUpData, error: signUpErr } = await sbClient.auth.signUp({
+                email: fakeEmail,
+                password: password
+            });
+
+            if (signUpErr) {
+                showAuthError(signUpErr.message.includes('already registered') ? 'Этот логин уже занят!' : signUpErr.message);
+                btn.disabled = false;
+                btn.textContent = 'Получить паспорт и войти';
+                return;
+            }
+
+            const userId = signUpData.user.id;
+            const now = new Date();
+            const months = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+            const joinedStr = now.getDate() + ' ' + months[now.getMonth()] + ' ' + now.getFullYear() + ' г.';
+
+            const newProfile = {
+                id: userId,
+                login: cleanLogin,
+                name: displayName,
+                username: typeof generateUniqueUsername === 'function' ? generateUniqueUsername(displayName) : cleanLogin,
+                bio: 'Житель города абсолютного безумия.',
+                avatar: '',
+                banner: '',
+                role: 'user',
+                status: 'active',
+                has_posted: false,
+                joined_date: joinedStr,
+                last_seen: new Date().toISOString()
+            };
+
+            const { error: profErr } = await sbClient.from('profiles').insert(newProfile);
+            if (profErr) {
+                showAuthError('Ошибка создания паспорта: ' + profErr.message);
+                btn.disabled = false;
+                return;
+            }
+
+            await initCloudSession(userId);
+        } else {
+            const { data: signInData, error: signInErr } = await sbClient.auth.signInWithPassword({
+                email: fakeEmail,
+                password: password
+            });
+
+            if (signInErr) {
+                showAuthError('Неверный логин или пароль.');
+                btn.disabled = false;
+                btn.textContent = 'Войти в город';
+                return;
+            }
+
+            await initCloudSession(signInData.user.id);
+        }
+    } catch (e) {
+        showAuthError('Ошибка сети: ' + e.message);
+    }
+
+    btn.disabled = false;
+    btn.textContent = authMode === 'register' ? 'Получить паспорт и войти' : 'Войти в город';
+}
+async function logoutUser() {
+    await sbClient.auth.signOut();
+    localStorage.removeItem('rp_current_user');
+    location.reload();
+}
+
+async function initCloudSession(userId) {
+    currentAuthUserId = userId;
+    document.getElementById('authScreen').style.display = 'none';
+
+    await sbClient.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', userId);
+
+    const { data: allProfiles } = await sbClient.from('profiles').select('*');
+        const myCloudProfile = allProfiles ? allProfiles.find(p => p.id === userId) : null;
+    if (!myCloudProfile) {
+        const autoProfile = {
+            id: userId,
+            login: 'fodelevv',
+            name: 'Фоделев',
+            username: 'fodelevv',
+            bio: 'Житель города абсолютного безумия.',
+            avatar: '',
+            banner: '',
+            role: 'user',
+            status: 'active',
+            has_posted: false,
+            joined_date: '17 декабря 2026 г.',
+            last_seen: new Date().toISOString()
+        };
+        await sbClient.from('profiles').insert(autoProfile);
+        if (allProfiles) allProfiles.push(autoProfile);
+    }
+
+    if (allProfiles) {
+        usersRegistry = {};
+        allProfiles.forEach(p => {
+            usersRegistry[p.name] = {
+                id: p.id,
+                name: p.name,
+                username: p.username,
+                bio: p.bio || '',
+                avatar: p.avatar || '',
+                banner: p.banner || '',
+                role: p.role || 'user',
+                status: p.status || 'active',
+                strikeInfo: p.strike_info || null,
+                hasPosted: Boolean(p.has_posted),
+                joinedDate: p.joined_date || '17 декабря 2026 г.',
+                lastSeen: p.last_seen
+            };
+            if (p.id === userId) {
+                currentUser = Object.assign({}, usersRegistry[p.name]);
+                viewingUserName = currentUser.name;
+            }
+        });
+        localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+        localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
+    }
+
+    const { data: stateRows } = await sbClient.from('app_state').select('*');
+    if (stateRows) {
+        stateRows.forEach(row => {
+            if (row.key === 'posts') { posts = row.data; localStorage.setItem('rp_posts', JSON.stringify(posts)); }
+            if (row.key === 'chats') { chats = row.data; localStorage.setItem('rp_chats', JSON.stringify(chats)); }
+            if (row.key === 'factions') { factions = row.data; localStorage.setItem('rp_factions', JSON.stringify(factions)); }
+            if (row.key === 'suggestions') { suggestions = row.data; localStorage.setItem('rp_suggestions', JSON.stringify(suggestions)); }
+            if (row.key === 'reports') { reports = row.data; localStorage.setItem('rp_reports', JSON.stringify(reports)); }
+            if (row.key === 'logs') { adminLogs = row.data; localStorage.setItem('rp_admin_logs', JSON.stringify(adminLogs)); }
+        });
+    }
+    if (typeof syncUpravaMembership === 'function') syncUpravaMembership(currentUser.name, currentUser.role);
+
+    updateTopAvatar();
+    if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
+    if (typeof renderFactions === 'function') renderFactions();
+    if (typeof renderSuggestions === 'function') renderSuggestions();
+    if (typeof renderAdminPanel === 'function') renderAdminPanel();
+}
+
+async function pushStateToCloud(key, data) {
+    if (!currentAuthUserId) return;
+    await sbClient.from('app_state').upsert({ key: key, data: data });
+}
+
+async function pushProfileToCloud(userObj) {
+    if (!userObj || !userObj.id) return;
+    await sbClient.from('profiles').update({
+        name: userObj.name,
+        username: userObj.username,
+        bio: userObj.bio,
+        avatar: userObj.avatar,
+        banner: userObj.banner,
+        role: userObj.role,
+        status: userObj.status,
+        strike_info: userObj.strikeInfo || null,
+        has_posted: Boolean(userObj.hasPosted),
+        last_seen: new Date().toISOString()
+    }).eq('id', userObj.id);
+}
+
+sbClient.channel('ludograd-live')
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'app_state' }, payload => {
+        const { key, data } = payload.new;
+        if (key === 'posts') { posts = data; if (typeof renderPosts === 'function') renderPosts(); }
+        if (key === 'chats') { chats = data; if (typeof renderChats === 'function') renderChats(); }
+        if (key === 'factions') { factions = data; if (typeof renderFactions === 'function') renderFactions(); }
+        if (key === 'suggestions') { suggestions = data; if (typeof renderSuggestions === 'function') renderSuggestions(); }
+        if (key === 'reports') { reports = data; if (typeof renderAdminPanel === 'function') renderAdminPanel(); }
+        if (key === 'logs') { adminLogs = data; if (typeof renderAdminPanel === 'function') renderAdminPanel(); }
+    })
+    .subscribe();
+
+setInterval(() => {
+    if (currentAuthUserId) {
+        sbClient.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', currentAuthUserId);
+    }
+}, 45000);
+
+(async function checkInitialAuth() {
+    const { data } = await sbClient.auth.getSession();
+    if (data && data.session && data.session.user) {
+        await initCloudSession(data.session.user.id);
+    }
+})();
