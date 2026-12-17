@@ -383,12 +383,20 @@ setInterval(async () => {
         stateRows.forEach(row => applyCloudStateRow(row.key, row.data));
     }
 
-    const { data: allProfiles } = await sbClient.from('profiles').select('*');
+        const { data: allProfiles } = await sbClient.from('profiles').select('*');
     if (allProfiles) {
         let profilesChanged = false;
         allProfiles.forEach(p => {
+            // Удаляем старый ключ в реестре, если игрок с этим id сменил имя
+            Object.keys(usersRegistry).forEach(existingName => {
+                if (usersRegistry[existingName] && usersRegistry[existingName].id === p.id && existingName !== p.name) {
+                    delete usersRegistry[existingName];
+                    profilesChanged = true;
+                }
+            });
+
             const old = usersRegistry[p.name];
-            if (!old || old.role !== p.role || old.status !== p.status || old.avatar !== (p.avatar || '') || old.bio !== (p.bio || '')) {
+            if (!old || old.role !== p.role || old.status !== p.status || old.avatar !== (p.avatar || '') || old.bio !== (p.bio || '') || old.username !== p.username) {
                 profilesChanged = true;
             }
             usersRegistry[p.name] = {
@@ -419,7 +427,9 @@ setInterval(async () => {
             if (typeof renderChats === 'function') renderChats();
             if (typeof renderFactions === 'function') renderFactions();
             if (typeof renderProfile === 'function') renderProfile();
+            if (typeof renderAdminPanel === 'function') renderAdminPanel();
         }
+    
     }
 }, 5000);
 // Автоматическая отправка заглушек в облако при их создании или смене роли
