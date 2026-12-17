@@ -582,6 +582,65 @@ function handleImageUpload(input, fieldName) {
     };
     reader.readAsDataURL(file);
 }
+// Переименование автора во всех постах, комментариях, беседах, движениях и предложениях
+function renameAuthorEverywhere(oldName, newName) {
+    if (!oldName || !newName || oldName === newName) return;
+
+    if (typeof posts !== 'undefined' && Array.isArray(posts)) {
+        posts.forEach(p => {
+            if (p.author === oldName) p.author = newName;
+            if (p.userReactions && p.userReactions[oldName]) {
+                p.userReactions[newName] = p.userReactions[oldName];
+                delete p.userReactions[oldName];
+            }
+            if (Array.isArray(p.comments)) {
+                p.comments.forEach(c => {
+                    if (c.author === oldName) c.author = newName;
+                });
+            }
+        });
+        localStorage.setItem('rp_posts', JSON.stringify(posts));
+    }
+
+    if (typeof chats !== 'undefined' && Array.isArray(chats)) {
+        chats.forEach(c => {
+            if (c.author === oldName) c.author = newName;
+            if (Array.isArray(c.members)) c.members = c.members.map(m => m === oldName ? newName : m);
+            if (Array.isArray(c.pendingRequests)) c.pendingRequests = c.pendingRequests.map(m => m === oldName ? newName : m);
+            if (c.pinnedMsg && c.pinnedMsg.author === oldName) c.pinnedMsg.author = newName;
+            if (Array.isArray(c.messages)) {
+                c.messages.forEach(m => {
+                    if (m.author === oldName) m.author = newName;
+                    if (m.replyTo && m.replyTo.author === oldName) m.replyTo.author = newName;
+                    if (m.userReactions && m.userReactions[oldName]) {
+                        m.userReactions[newName] = m.userReactions[oldName];
+                        delete m.userReactions[oldName];
+                    }
+                });
+            }
+        });
+        localStorage.setItem('rp_chats', JSON.stringify(chats));
+    }
+
+    if (typeof factions !== 'undefined' && Array.isArray(factions)) {
+        factions.forEach(f => {
+            if (f.leader === oldName) f.leader = newName;
+            if (Array.isArray(f.members)) f.members = f.members.map(m => m === oldName ? newName : m);
+        });
+        localStorage.setItem('rp_factions', JSON.stringify(factions));
+    }
+
+    if (typeof suggestions !== 'undefined' && Array.isArray(suggestions)) {
+        suggestions.forEach(s => {
+            if (s.author === oldName) s.author = newName;
+            if (s.stars && s.stars[oldName]) {
+                s.stars[newName] = s.stars[oldName];
+                delete s.stars[oldName];
+            }
+        });
+        localStorage.setItem('rp_suggestions', JSON.stringify(suggestions));
+    }
+}
 
 function saveProfileChanges() {
     const newName = document.getElementById('editNameInput').value.trim();
@@ -593,8 +652,19 @@ function saveProfileChanges() {
         return;
     }
 
+    const oldName = currentUser.name;
     const baseForUsername = rawUsername || newName;
-    const uniqueUsername = generateUniqueUsername(baseForUsername, currentUser.name);
+    const uniqueUsername = generateUniqueUsername(baseForUsername, oldName);
+
+    if (oldName !== newName) {
+        delete usersRegistry[oldName];
+        if (!currentUser.id) {
+            const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+            delete myDummies[oldName];
+            localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
+        }
+        renameAuthorEverywhere(oldName, newName);
+    }
 
     currentUser.name = newName;
     currentUser.username = uniqueUsername;
@@ -604,6 +674,7 @@ function saveProfileChanges() {
     saveUser();
     toggleProfileEditor(false);
     renderProfile();
+    if (typeof renderSuggestions === 'function') renderSuggestions();
 }
 
 function saveUser() {
