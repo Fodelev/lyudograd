@@ -161,11 +161,8 @@ async function initCloudSession(userId) {
     }
 
     if (allProfiles) {
-                const savedDummies = JSON.parse(localStorage.getItem('rp_users_registry')) || {};
-        usersRegistry = {};
-        Object.values(savedDummies).forEach(u => {
-            if (!u.id) usersRegistry[u.name] = u;
-        });
+        const savedDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+        usersRegistry = Object.assign({}, savedDummies);
 
         allProfiles.forEach(p => {
             usersRegistry[p.name] = {

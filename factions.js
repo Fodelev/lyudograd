@@ -193,24 +193,6 @@ function renderFactions() {
     const container = document.getElementById('factionsContainer');
     if (!container) return;
 
-    // Автоматически вычищаем несуществующие аккаунты, если кто-то был удален из базы
-    const reg = JSON.parse(localStorage.getItem('rp_users_registry')) || {};
-    if (Object.keys(reg).length > 0) {
-        let cleaned = false;
-        factions.forEach(f => {
-            if (f.members) {
-                const validMembers = f.members.filter(m => m === 'Управа' || Boolean(reg[m]));
-                if (validMembers.length !== f.members.length) {
-                    f.members = validMembers;
-                    cleaned = true;
-                }
-            }
-        });
-        if (cleaned) {
-            localStorage.setItem('rp_factions', JSON.stringify(factions));
-            if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
-        }
-    }
 
     container.innerHTML = '';
 

@@ -182,6 +182,9 @@ function createDummyAccount() {
     };
 
     localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+        const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+    myDummies[cleanName] = usersRegistry[cleanName];
+    localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
     switchTestAccount(cleanName);
 }
 
@@ -190,6 +193,10 @@ function deleteDummyAccount(accName) {
     if (!confirm('Удалить аккаунт-заглушку «' + accName + '»?')) return;
 
     delete usersRegistry[accName];
+        const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+    delete myDummies[accName];
+    localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
+
     function deleteDummyAccount(accName) {
     if (!isStaff()) return;
     if (!confirm('Удалить аккаунт «' + accName + '»?')) return;
