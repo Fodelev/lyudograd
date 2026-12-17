@@ -42,6 +42,20 @@
     <div class="main-content">
 
         <div class="top-profile-wrapper" onclick="event.stopPropagation()">
+                        <div class="notif-wrapper">
+                <button type="button" class="notif-bell-btn" onclick="toggleNotifMenu(event)" title="Уведомления">
+                    🔔
+                    <span id="notifCountBadge" class="notif-badge" style="display: none;">0</span>
+                </button>
+                <div id="notifDropdownMenu" class="notif-dropdown" onclick="event.stopPropagation()">
+                    <div class="notif-dropdown-header">
+                        <strong>Вести</strong>
+                        <button type="button" class="notif-trash-btn" onclick="clearAllMyNotifications(event)" title="Очистить всё">🗑️</button>
+                    </div>
+                    <div id="notifListContainer" class="notif-list"></div>
+                </div>
+            </div>
+
             <div class="top-profile-bar" onclick="toggleTopProfileMenu(event)" title="Меню аккаунта">
                 <div id="topProfileAvatar" class="top-avatar-circle">Ф</div>
                 <span id="topProfileName" class="top-profile-name">Фоделев</span>
@@ -375,6 +389,8 @@
     <script src="factions.js"></script>
     <script src="admin.js"></script>
     <script src="suggestions.js"></script>
+    <script src="cloud.js"></script>
+        <script src="notifications.js"></script>
     <script src="cloud.js"></script>
 </body>
 </html>

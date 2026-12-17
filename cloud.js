@@ -343,6 +343,7 @@ function applyCloudStateRow(key, data) {
     const writeLocal = typeof originalSetItem === 'function' ? originalSetItem : localStorage.setItem.bind(localStorage);
 
     if (key === 'posts' && typeof posts !== 'undefined' && JSON.stringify(posts) !== JSON.stringify(data)) {
+                if (typeof checkNewActivityForNotifications === 'function') checkNewActivityForNotifications(data);
         posts.splice(0, posts.length, ...data);
         writeLocal('rp_posts', JSON.stringify(posts));
         if (typeof renderPosts === 'function') renderPosts();
