@@ -363,11 +363,52 @@ function applyCloudStateRow(key, data) {
     }
 }
 
-// Фоновая синхронизация каждые 5 секунд (новые движения, посты и сообщения появляются без F5)
+// Фоновая синхронизация каждые 5 секунд (новые посты, движения, сообщения и роли)
 setInterval(async () => {
     if (!currentAuthUserId || !sbClient) return;
+
     const { data: stateRows } = await sbClient.from('app_state').select('*');
     if (stateRows) {
         stateRows.forEach(row => applyCloudStateRow(row.key, row.data));
     }
+
+    const { data: allProfiles } = await sbClient.from('profiles').select('*');
+    if (allProfiles) {
+        let profilesChanged = false;
+        allProfiles.forEach(p => {
+            const old = usersRegistry[p.name];
+            if (!old || old.role !== p.role || old.status !== p.status || old.avatar !== (p.avatar || '') || old.bio !== (p.bio || '')) {
+                profilesChanged = true;
+            }
+            usersRegistry[p.name] = {
+                id: p.id,
+                name: p.name,
+                username: p.username,
+                bio: p.bio || '',
+                avatar: p.avatar || '',
+                banner: p.banner || '',
+                role: p.role || 'user',
+                status: p.status || 'active',
+                strikeInfo: p.strike_info || null,
+                hasPosted: Boolean(p.has_posted),
+                joinedDate: p.joined_date || '17 декабря 2026 г.',
+                lastSeen: p.last_seen
+            };
+            if (p.id === currentAuthUserId) {
+                currentUser = Object.assign({}, usersRegistry[p.name]);
+            }
+        });
+
+        if (profilesChanged) {
+            const writeLocal = typeof originalSetItem === 'function' ? originalSetItem : localStorage.setItem.bind(localStorage);
+            writeLocal('rp_users_registry', JSON.stringify(usersRegistry));
+            writeLocal('rp_current_user', JSON.stringify(currentUser));
+            if (typeof updateTopAvatar === 'function') updateTopAvatar();
+            if (typeof renderPosts === 'function') renderPosts();
+            if (typeof renderChats === 'function') renderChats();
+            if (typeof renderFactions === 'function') renderFactions();
+            if (typeof renderProfile === 'function') renderProfile();
+        }
+    }
 }, 5000);
+
