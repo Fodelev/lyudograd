@@ -190,15 +190,9 @@ async function initCloudSession(userId) {
 
     const { data: stateRows } = await sbClient.from('app_state').select('*');
     if (stateRows) {
-        stateRows.forEach(row => {
-            if (row.key === 'posts') { posts = row.data; localStorage.setItem('rp_posts', JSON.stringify(posts)); }
-            if (row.key === 'chats') { chats = row.data; localStorage.setItem('rp_chats', JSON.stringify(chats)); }
-            if (row.key === 'factions') { factions = row.data; localStorage.setItem('rp_factions', JSON.stringify(factions)); }
-            if (row.key === 'suggestions') { suggestions = row.data; localStorage.setItem('rp_suggestions', JSON.stringify(suggestions)); }
-            if (row.key === 'reports') { reports = row.data; localStorage.setItem('rp_reports', JSON.stringify(reports)); }
-            if (row.key === 'logs') { adminLogs = row.data; localStorage.setItem('rp_admin_logs', JSON.stringify(adminLogs)); }
-        });
+        stateRows.forEach(row => applyCloudStateRow(row.key, row.data));
     }
+
     if (typeof syncUpravaMembership === 'function') syncUpravaMembership(currentUser.name, currentUser.role);
     if (currentUser.role === 'dev' || currentUser.role === 'admin') {
         localStorage.setItem('rp_master_staff', JSON.stringify(currentUser));
@@ -332,3 +326,48 @@ localStorage.setItem = function(key, value) {
         } catch (e) {}
     }
 };
+// Безопасное обновление массивов из облака (работает даже с const)
+function applyCloudStateRow(key, data) {
+    if (!Array.isArray(data)) return;
+    const writeLocal = typeof originalSetItem === 'function' ? originalSetItem : localStorage.setItem.bind(localStorage);
+
+    if (key === 'posts' && typeof posts !== 'undefined' && JSON.stringify(posts) !== JSON.stringify(data)) {
+        posts.splice(0, posts.length, ...data);
+        writeLocal('rp_posts', JSON.stringify(posts));
+        if (typeof renderPosts === 'function') renderPosts();
+    }
+    if (key === 'chats' && typeof chats !== 'undefined' && JSON.stringify(chats) !== JSON.stringify(data)) {
+        chats.splice(0, chats.length, ...data);
+        writeLocal('rp_chats', JSON.stringify(chats));
+        if (typeof renderChats === 'function') renderChats();
+    }
+    if (key === 'factions' && typeof factions !== 'undefined' && JSON.stringify(factions) !== JSON.stringify(data)) {
+        factions.splice(0, factions.length, ...data);
+        writeLocal('rp_factions', JSON.stringify(factions));
+        if (typeof renderFactions === 'function') renderFactions();
+    }
+    if (key === 'suggestions' && typeof suggestions !== 'undefined' && JSON.stringify(suggestions) !== JSON.stringify(data)) {
+        suggestions.splice(0, suggestions.length, ...data);
+        writeLocal('rp_suggestions', JSON.stringify(suggestions));
+        if (typeof renderSuggestions === 'function') renderSuggestions();
+    }
+    if (key === 'reports' && typeof reports !== 'undefined' && JSON.stringify(reports) !== JSON.stringify(data)) {
+        reports.splice(0, reports.length, ...data);
+        writeLocal('rp_reports', JSON.stringify(reports));
+        if (typeof renderAdminPanel === 'function') renderAdminPanel();
+    }
+    if (key === 'logs' && typeof adminLogs !== 'undefined' && JSON.stringify(adminLogs) !== JSON.stringify(data)) {
+        adminLogs.splice(0, adminLogs.length, ...data);
+        writeLocal('rp_admin_logs', JSON.stringify(adminLogs));
+        if (typeof renderAdminPanel === 'function') renderAdminPanel();
+    }
+}
+
+// Фоновая синхронизация каждые 5 секунд (новые движения, посты и сообщения появляются без F5)
+setInterval(async () => {
+    if (!currentAuthUserId || !sbClient) return;
+    const { data: stateRows } = await sbClient.from('app_state').select('*');
+    if (stateRows) {
+        stateRows.forEach(row => applyCloudStateRow(row.key, row.data));
+    }
+}, 5000);
