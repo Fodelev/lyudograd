@@ -309,3 +309,29 @@ async function deleteCloudAccount(targetName) {
 function deleteOwnAccount() {
     deleteCloudAccount(currentUser.name);
 }
+// Автоматическая отправка в облако при любом сохранении постов, чатов, движений и жалоб
+const originalSetItem = localStorage.setItem.bind(localStorage);
+localStorage.setItem = function(key, value) {
+    originalSetItem(key, value);
+    if (!currentAuthUserId || !sbClient) return;
+
+    const cloudMap = {
+        'rp_posts': 'posts',
+        'rp_chats': 'chats',
+        'rp_factions': 'factions',
+        'rp_suggestions': 'suggestions',
+        'rp_reports': 'reports',
+        'rp_admin_logs': 'logs'
+    };
+
+    if (cloudMap[key]) {
+        try {
+            const parsedData = JSON.parse(value);
+            sbClient.from('app_state')
+                .upsert({ key: cloudMap[key], data: parsedData }, { onConflict: 'key' })
+                .then(({ error }) => {
+                    if (error) console.error('Ошибка сохранения в облако:', error.message);
+                });
+        } catch (e) {}
+    }
+};
