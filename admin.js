@@ -227,30 +227,36 @@ function renderCitizensTab() {
     allUsers.forEach(user => {
         const safeName = user.name.replace(/'/g, "\\'");
         const statusBadge = user.status === 'banned'
-            ? '<span style="color: #f87171; font-size: 12px; font-weight: bold;">🔨 Забанен</span>'
+            ? '<span style="color: #f87171; background: rgba(248, 113, 113, 0.12); padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: bold;">🔨 Забанен</span>'
             : (user.status === 'strike'
-                ? '<span style="color: #fbbf24; font-size: 12px; font-weight: bold;">⚠️ Страйк</span>'
-                : '<span style="color: #4ade80; font-size: 12px;">Активен</span>');
+                ? '<span style="color: #fbbf24; background: rgba(251, 191, 36, 0.12); padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: bold;">⚠️ Страйк</span>'
+                : '<span style="color: #4ade80; background: rgba(74, 222, 128, 0.12); padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: bold;">Активен</span>');
 
         const onlineText = typeof getUserOnlineStatusHTML === 'function' ? getUserOnlineStatusHTML(user) : '';
 
         const row = document.createElement('div');
         row.className = 'report-card';
-        row.style.display = 'flex';
-        row.style.justifyContent = 'space-between';
-        row.style.alignItems = 'center';
+        row.setAttribute('style', 'display: flex !important; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; padding: 14px 18px; gap: 16px; margin-bottom: 10px;');
+
         row.innerHTML =
-            '<div style="display: flex; align-items: center; gap: 12px;">' +
+            '<div style="display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1;">' +
                 renderAvatarHTML(user.name) +
-                '<div>' +
-                    '<div>' + renderNickHTML(user.name) + ' • ' + statusBadge + '</div>' +
-                    '<div style="font-size: 12px; color: #888; margin-top: 2px;">@' + user.username + ' • ' + onlineText + ' • В городе с ' + (user.joinedDate || '17 декабря 2026 г.') + '</div>' +
+                '<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;">' +
+                    '<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">' +
+                        renderNickHTML(user.name) +
+                        statusBadge +
+                    '</div>' +
+                    '<div style="font-size: 12px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' +
+                        '@' + user.username + ' • ' + onlineText + ' • В городе с ' + (user.joinedDate || '17 декабря 2026 г.') +
+                    '</div>' +
                 '</div>' +
             '</div>' +
-            '<button class="faction-edit-btn" onclick="openUserProfile(\'' + safeName + '\')">Открыть паспорт</button>';
+            '<button class="faction-edit-btn" style="flex-shrink: 0; white-space: nowrap;" onclick="openUserProfile(\'' + safeName + '\')">Открыть паспорт</button>';
+
         container.appendChild(row);
     });
 }
+
 
 
 function renderLogsTab() {
