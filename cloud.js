@@ -396,7 +396,7 @@ setInterval(async () => {
             });
 
             const old = usersRegistry[p.name];
-            if (!old || old.role !== p.role || old.status !== p.status || old.avatar !== (p.avatar || '') || old.bio !== (p.bio || '') || old.username !== p.username) {
+            if (!old || old.role !== p.role || old.status !== p.status || old.avatar !== (p.avatar || '') || old.bio !== (p.bio || '') || old.username !== p.username || old.lastSeen !== p.last_seen) {
                 profilesChanged = true;
             }
             usersRegistry[p.name] = {

@@ -242,7 +242,7 @@ function renderCitizensTab() {
                 renderAvatarHTML(u.name, false) +
                 '<div class="citizen-row-info">' +
                     '<div>' + renderNickHTML(u.name) + ' <span style="color: #777; font-size: 12px;">@' + u.username + factionText + '</span></div>' +
-                    '<div style="font-size: 12px; color: #888;">В городе с ' + (u.joinedDate || 'недавно') + '</div>' +
+            '<div style="font-size: 12px; color: #888; margin-top: 2px;">@' + user.username + ' • ' + (typeof getUserOnlineStatusHTML === 'function' ? getUserOnlineStatusHTML(user) : '') + ' • В городе с ' + (user.joinedDate || '17 декабря 2026 г.') + '</div>' +
                 '</div>' +
             '</div>' +
             '<div style="display: flex; align-items: center; gap: 10px;">' +

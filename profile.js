@@ -341,6 +341,33 @@ function openUserProfile(targetName) {
     toggleProfileEditor(false);
     renderProfile();
 }
+// Расчет живого статуса «в сети / был в сети» по метке lastSeen из облака
+function getUserOnlineStatusHTML(userObj) {
+    if (!userObj) return '<span style="color: #888;">● не в сети</span>';
+    if (userObj.name === currentUser.name && userObj.id) {
+        return '<span style="color: #4ade80;">● в сети</span>';
+    }
+    if (!userObj.lastSeen) {
+        return '<span style="color: #888;">● не в сети</span>';
+    }
+
+    const diffMs = Date.now() - new Date(userObj.lastSeen).getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+
+    if (diffMins < 2) {
+        return '<span style="color: #4ade80;">● в сети</span>';
+    }
+    if (diffMins < 60) {
+        return '<span style="color: #888;">● был в сети ' + diffMins + ' мин. назад</span>';
+    }
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) {
+        return '<span style="color: #888;">● был в сети ' + diffHours + ' ч. назад</span>';
+    }
+    const d = new Date(userObj.lastSeen);
+    const dateStr = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+    return '<span style="color: #888;">● был в сети ' + dateStr + '</span>';
+}
 
 function renderProfile() {
     const bannerEl = document.getElementById('passportBanner');
@@ -384,7 +411,7 @@ function renderProfile() {
     }
 
     nameEl.innerHTML = renderNickHTML(targetUser.name);
-    metaEl.innerHTML = '@' + targetUser.username + ' • <span style="color: #4ade80;">● в сети</span> • В Людограде с ' + targetUser.joinedDate;
+    metaEl.innerHTML = '@' + targetUser.username + ' • ' + getUserOnlineStatusHTML(targetUser) + ' • В Людограде с ' + targetUser.joinedDate;
 
     if (targetUser.status === 'banned') {
         statusBox.style.display = 'block';
