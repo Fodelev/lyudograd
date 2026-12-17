@@ -39,9 +39,11 @@ function getUserFaction(username) {
 }
 
 function renderPosts() {
+    
     const banner = document.getElementById('welcomeBanner');
     if (banner) {
-        banner.style.display = !currentUser.hasPosted ? 'block' : 'none';
+        banner.style.display = !(currentUser.hasPosted || posts.some(p => p.author === currentUser.name)) ? 'block' : 'none';
+
     }
 
     const container = document.getElementById('postsContainer');

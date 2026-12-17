@@ -422,4 +422,14 @@ setInterval(async () => {
         }
     }
 }, 5000);
+// Автоматическая отправка заглушек в облако при их создании или смене роли
+const origSetForDummies = localStorage.setItem.bind(localStorage);
+localStorage.setItem = function(key, value) {
+    origSetForDummies(key, value);
+    if (key === 'rp_my_dummies' && currentAuthUserId && sbClient) {
+        try {
+            sbClient.from('app_state').upsert({ key: 'dummies', data: JSON.parse(value) }, { onConflict: 'key' });
+        } catch (e) {}
+    }
+};
 
