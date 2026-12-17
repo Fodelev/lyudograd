@@ -354,6 +354,16 @@
         </div>
     </div>
 
+    <!-- Модальное окно участников движения -->
+    <div id="factionMembersModal" class="modal-overlay" onclick="closeFactionMembersModal()">
+        <div class="modal-box" onclick="event.stopPropagation()" style="max-height: 80vh; overflow-y: auto;">
+            <div class="creator-top">
+                <strong id="factionMembersModalTitle" style="font-size: 16px;">🚩 Участники движения</strong>
+                <button class="close-creator-btn" onclick="closeFactionMembersModal()">✕</button>
+            </div>
+            <div id="factionMembersList"></div>
+        </div>
+    </div>
 
     <script src="profile.js"></script>
     <script src="feed.js"></script>

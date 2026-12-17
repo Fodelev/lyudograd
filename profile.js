@@ -219,6 +219,29 @@ function deleteDummyAccount(accName) {
     if (!confirm('Удалить аккаунт-заглушку «' + accName + '»?')) return;
 
     delete usersRegistry[accName];
+    function deleteDummyAccount(accName) {
+    if (!isStaff()) return;
+    if (!confirm('Удалить аккаунт «' + accName + '»?')) return;
+
+    delete usersRegistry[accName];
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+
+    // Вычеркиваем удаленный аккаунт из всех движений
+    if (typeof cleanupDeletedUserFromFactions === 'function') {
+        cleanupDeletedUserFromFactions(accName);
+    }
+
+    if (currentUser.name === accName) {
+        const fallback = usersRegistry["Фоделев"] || Object.values(usersRegistry)[0];
+        if (fallback) {
+            switchTestAccount(fallback.name);
+            return;
+        }
+    }
+
+    renderTestAccountsMenu();
+}
+
     localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
 
     if (currentUser.name === accName) {

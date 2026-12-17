@@ -142,15 +142,83 @@ function adminDeleteFaction(factionId) {
     saveAndRenderFactions();
 }
 
+// Очистка состава движений от удаленных аккаунтов
+function cleanupDeletedUserFromFactions(deletedName) {
+    let changed = false;
+    factions.forEach(f => {
+        if (f.members && f.members.includes(deletedName)) {
+            f.members = f.members.filter(m => m !== deletedName);
+            changed = true;
+        }
+    });
+    if (changed) saveAndRenderFactions();
+}
+
+// Открыть список участников (доступно ТОЛЬКО членам этого движения или Разработчику)
+function openFactionMembersModal(factionId) {
+    const f = factions.find(item => item.id === factionId);
+    if (!f) return;
+
+    const isMember = f.members && f.members.includes(currentUser.name);
+    if (!isMember && currentUser.role !== 'dev') return;
+
+    const modal = document.getElementById('factionMembersModal');
+    const titleEl = document.getElementById('factionMembersModalTitle');
+    const listEl = document.getElementById('factionMembersList');
+
+    titleEl.textContent = '🚩 Состав: ' + f.name;
+    listEl.innerHTML = '';
+
+    (f.members || []).forEach(memberName => {
+        const safeName = memberName.replace(/'/g, "\\'");
+        const isLeader = memberName === f.leader;
+        const badgeText = isLeader ? '<span style="color: #fbbf24; font-size: 11px; font-weight: bold;">Лидер</span>' : '';
+
+        const row = document.createElement('div');
+        row.className = 'member-list-item';
+        row.innerHTML =
+            '<div class="comment-author-wrap">' + renderAvatarHTML(memberName, true) + ' ' + renderNickHTML(memberName) + '</div>' +
+            badgeText;
+        listEl.appendChild(row);
+    });
+
+    modal.classList.add('open');
+}
+
+function closeFactionMembersModal() {
+    document.getElementById('factionMembersModal').classList.remove('open');
+}
+
 function renderFactions() {
     const container = document.getElementById('factionsContainer');
     if (!container) return;
+
+    // Автоматически вычищаем несуществующие аккаунты, если кто-то был удален из базы
+    const reg = JSON.parse(localStorage.getItem('rp_users_registry')) || {};
+    if (Object.keys(reg).length > 0) {
+        let cleaned = false;
+        factions.forEach(f => {
+            if (f.members) {
+                const validMembers = f.members.filter(m => m === 'Управа' || Boolean(reg[m]));
+                if (validMembers.length !== f.members.length) {
+                    f.members = validMembers;
+                    cleaned = true;
+                }
+            }
+        });
+        if (cleaned) {
+            localStorage.setItem('rp_factions', JSON.stringify(factions));
+            if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
+        }
+    }
+
     container.innerHTML = '';
 
     factions.forEach(f => {
         const isMember = f.members.includes(currentUser.name);
         const isLeader = f.leader === currentUser.name;
         const isLocked = f.isClosed || f.id === 1;
+        const canSeeMembers = isMember || currentUser.role === 'dev';
 
         let actionButtonsHTML = '';
         if (isLeader) {
@@ -168,11 +236,14 @@ function renderFactions() {
                 '<button class="faction-join-btn" onclick="joinFaction(' + f.id + ')">Вступить</button>';
         }
 
-        // Временная админ-кнопка удаления для всех движений, кроме Управы
-        1. 
-	    if (f.id !== 1 && !isLeader && isStaff()) {
-            actionButtonsHTML += '<button class="faction-leave-btn" onclick="adminDeleteFaction(' + f.id + ')" title="Админ-отладка">🗑️ Удалить</button>';
+        if (f.id !== 1 && !isLeader && isStaff()) {
+            actionButtonsHTML += '<button class="faction-leave-btn" onclick="adminDeleteFaction(' + f.id + ')" title="Удалить движение">🗑️ Удалить</button>';
         }
+
+        // Если игрок состоит в движении — делаем счетчик участников кликабельным
+        const membersLabelHTML = canSeeMembers
+            ? '<span style="color: #93c5fd; cursor: pointer; text-decoration: underline;" onclick="openFactionMembersModal(' + f.id + ')" title="Посмотреть состав">Участников: ' + f.members.length + '</span>'
+            : '<span>Участников: ' + f.members.length + '</span>';
 
         const closedBadge = isLocked ? ' • 🔒 Закрытое' : '';
 
@@ -183,7 +254,7 @@ function renderFactions() {
             '<div class="faction-card-top">' +
                 '<div>' +
                     '<span class="faction-title-badge" style="color: ' + f.color + '; border-color: ' + f.color + '; background-color: ' + f.color + '1a;">' + f.name + '</span>' +
-                    '<div class="faction-meta">Лидер: ' + f.leader + ' • Участников: ' + f.members.length + closedBadge + '</div>' +
+                    '<div class="faction-meta">Лидер: ' + renderNickHTML(f.leader) + ' • ' + membersLabelHTML + closedBadge + '</div>' +
                 '</div>' +
                 '<div class="faction-actions">' + actionButtonsHTML + '</div>' +
             '</div>' +
