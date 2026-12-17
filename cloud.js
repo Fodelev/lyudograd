@@ -138,6 +138,7 @@ async function initCloudSession(userId) {
     await sbClient.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', userId);
 
     const { data: allProfiles } = await sbClient.from('profiles').select('*');
+    
         const myCloudProfile = allProfiles ? allProfiles.find(p => p.id === userId) : null;
     if (!myCloudProfile) {
         const autoProfile = {
@@ -159,7 +160,12 @@ async function initCloudSession(userId) {
     }
 
     if (allProfiles) {
+                const savedDummies = JSON.parse(localStorage.getItem('rp_users_registry')) || {};
         usersRegistry = {};
+        Object.values(savedDummies).forEach(u => {
+            if (!u.id) usersRegistry[u.name] = u;
+        });
+
         allProfiles.forEach(p => {
             usersRegistry[p.name] = {
                 id: p.id,
