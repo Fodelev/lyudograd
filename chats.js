@@ -49,10 +49,12 @@ document.addEventListener('click', () => {
 
 function isChatMember(chat) {
     if (!chat) return false;
+    if (currentUser.role === 'dev') return true;
     if (chat.isSystem || chat.id === 1 || chat.id === 2) return true;
     if (chat.author === currentUser.name) return true;
     return Array.isArray(chat.members) && chat.members.includes(currentUser.name);
 }
+
 
 function getChatAvatarHTML(chat) {
     if (chat.avatar) {
