@@ -105,6 +105,7 @@ function renderTestAccountsMenu() {
     const createBtn = document.querySelector('.create-dummy-btn');
     const sectionLabel = document.querySelector('#topProfileDropdown .dropdown-section-label');
     const firstDivider = document.querySelector('#topProfileDropdown .dropdown-divider');
+    
     if (!list) return;
 
     // Разрешаем меню заглушек и переключения СТРОГО администрации
@@ -119,7 +120,10 @@ function renderTestAccountsMenu() {
     list.innerHTML = '';
     const roleIcons = { dev: '👑', admin: '🛡️', user: '👤' };
 
-    Object.values(usersRegistry).forEach(acc => {
+    const masterUser = JSON.parse(localStorage.getItem('rp_master_staff'));
+    Object.values(usersRegistry)
+        .filter(acc => acc.name === currentUser.name || (masterUser && acc.name === masterUser.name) || !acc.id)
+        .forEach(acc => {
         const isCurrent = acc.name === currentUser.name;
         const isProtected = acc.role === 'dev' || acc.name === 'Фоделев';
 
@@ -248,7 +252,9 @@ function switchTestAccount(accName) {
 }
 
 function isStaff() {
-    return currentUser.role === 'dev' || currentUser.role === 'admin';
+    if (currentUser.role === 'dev' || currentUser.role === 'admin') return true;
+    const master = JSON.parse(localStorage.getItem('rp_master_staff'));
+    return Boolean(master && (master.role === 'dev' || master.role === 'admin'));
 }
 
 function canUserWrite() {

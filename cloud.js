@@ -128,6 +128,7 @@ async function submitAuth() {
 async function logoutUser() {
     await sbClient.auth.signOut();
     localStorage.removeItem('rp_current_user');
+    localStorage.removeItem('rp_master_staff');
     location.reload();
 }
 
@@ -202,6 +203,11 @@ async function initCloudSession(userId) {
         });
     }
     if (typeof syncUpravaMembership === 'function') syncUpravaMembership(currentUser.name, currentUser.role);
+    if (currentUser.role === 'dev' || currentUser.role === 'admin') {
+        localStorage.setItem('rp_master_staff', JSON.stringify(currentUser));
+    } else {
+        localStorage.removeItem('rp_master_staff');
+    }
 
     updateTopAvatar();
     if (typeof renderPosts === 'function') renderPosts();
