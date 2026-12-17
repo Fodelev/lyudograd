@@ -161,8 +161,11 @@ async function initCloudSession(userId) {
     }
 
     if (allProfiles) {
-        const savedDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
-        usersRegistry = Object.assign({}, savedDummies);
+        const { data: dummiesRow } = await sbClient.from('app_state').select('data').eq('key', 'dummies').maybeSingle();
+        const cloudDummies = (dummiesRow && dummiesRow.data && typeof dummiesRow.data === 'object') ? dummiesRow.data : {};
+        const localDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+        usersRegistry = Object.assign({}, cloudDummies, localDummies);
+
 
         allProfiles.forEach(p => {
             usersRegistry[p.name] = {
@@ -191,7 +194,14 @@ async function initCloudSession(userId) {
     const { data: stateRows } = await sbClient.from('app_state').select('*');
     if (stateRows) {
         stateRows.forEach(row => applyCloudStateRow(row.key, row.data));
+        const dRow = stateRows.find(r => r.key === 'dummies');
+        if (dRow && dRow.data && typeof dRow.data === 'object') {
+            Object.values(dRow.data).forEach(d => {
+                usersRegistry[d.name] = Object.assign({}, usersRegistry[d.name], d);
+            });
+        }
     }
+
 
     if (typeof syncUpravaMembership === 'function') syncUpravaMembership(currentUser.name, currentUser.role);
     if (currentUser.role === 'dev' || currentUser.role === 'admin') {
@@ -312,7 +322,8 @@ localStorage.setItem = function(key, value) {
         'rp_factions': 'factions',
         'rp_suggestions': 'suggestions',
         'rp_reports': 'reports',
-        'rp_admin_logs': 'logs'
+        'rp_admin_logs': 'logs',
+        'rp_my_dummies': 'dummies'
     };
 
     if (cloudMap[key]) {

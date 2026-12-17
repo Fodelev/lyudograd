@@ -534,13 +534,29 @@ function assignUserRole(targetName, newRole) {
     } else {
         usersRegistry[targetName].role = newRole;
     }
-    syncUpravaMembership(targetName, newRole);
-        localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
-            if (typeof pushProfileToCloud === 'function') pushProfileToCloud(usersRegistry[targetName]);
+
+    if (typeof syncUpravaMembership === 'function') {
+        syncUpravaMembership(targetName, newRole);
+    }
+
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+
+    if (!usersRegistry[targetName].id) {
+        const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+        myDummies[targetName] = usersRegistry[targetName];
+        localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
+    }
+
+    if (typeof pushProfileToCloud === 'function') {
+        pushProfileToCloud(usersRegistry[targetName]);
+    }
+
     renderProfile();
     if (typeof renderPosts === 'function') renderPosts();
     if (typeof renderChats === 'function') renderChats();
+    if (typeof renderFactions === 'function') renderFactions();
 }
+
 
 function toggleProfileEditor(show) {
     const editor = document.getElementById('profileEditor');
@@ -593,11 +609,22 @@ function saveProfileChanges() {
 function saveUser() {
     localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
     syncCurrentUserToRegistry();
-        if (typeof pushProfileToCloud === 'function') pushProfileToCloud(currentUser);
+
+    if (!currentUser.id) {
+        const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+        myDummies[currentUser.name] = currentUser;
+        localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
+    }
+
+    if (typeof pushProfileToCloud === 'function') {
+        pushProfileToCloud(currentUser);
+    }
+
     updateTopAvatar();
     if (typeof renderPosts === 'function') renderPosts();
     if (typeof renderFactions === 'function') renderFactions();
     if (typeof renderChats === 'function') renderChats();
 }
+
 
 updateTopAvatar();
