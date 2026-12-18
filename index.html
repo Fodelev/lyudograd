@@ -384,6 +384,24 @@
             <div id="factionMembersList"></div>
         </div>
     </div>
+        <!-- Модальное окно выборочного сброса профиля (только для Разработчика) -->
+    <div id="resetProfileModal" class="modal-overlay" onclick="closeResetProfileModal()">
+        <div class="modal-box" onclick="event.stopPropagation()" style="max-width: 380px;">
+            <div class="creator-top">
+                <strong style="color: #fbbf24; font-size: 16px;">🧹 Сброс данных жителя</strong>
+                <button class="close-creator-btn" onclick="closeResetProfileModal()">✕</button>
+            </div>
+            <div style="font-size: 13px; color: #aaa;">Выберите, что именно нужно сбросить у жителя <strong id="resetTargetLabel" style="color: #fff;"></strong>:</div>
+            <input type="hidden" id="resetTargetNameInput">
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 6px;">
+                <button type="button" class="faction-edit-btn" style="text-align: left; padding: 10px 14px;" onclick="executeProfileReset('name')">🏷️ Сбросить только ник (на «Гражданин»)</button>
+                <button type="button" class="faction-edit-btn" style="text-align: left; padding: 10px 14px;" onclick="executeProfileReset('bio')">📝 Сбросить только описание</button>
+                <button type="button" class="faction-edit-btn" style="text-align: left; padding: 10px 14px;" onclick="executeProfileReset('avatar')">🖼️ Сбросить только аватарку</button>
+                <div style="border-top: 1px solid #333; margin: 4px 0;"></div>
+                <button type="button" class="ban-btn" style="width: 100%; padding: 10px 14px;" onclick="executeProfileReset('all')">🧹 Сбросить всё сразу</button>
+            </div>
+        </div>
+    </div>
 
     <script src="profile.js"></script>
     <script src="feed.js"></script>

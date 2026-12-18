@@ -439,6 +439,8 @@ function renderProfile() {
                 buttonsHTML += '<button class="unban-btn" onclick="applyPunishment(\'' + targetUser.name + '\', \'active\')">✅ Снять ограничения</button>';
             }
                         const safeDelName = targetUser.name.replace(/'/g, "\\'");
+                                    const safeResetName = targetUser.name.replace(/'/g, "\\'");
+            buttonsHTML += '<button class="faction-edit-btn" style="border-color: #f59e0b; color: #fbbf24;" onclick="openResetProfileModal(\'' + safeResetName + '\')" title="Выборочный сброс данных">🧹 Сбросить профиль</button>';
             buttonsHTML += '<button class="faction-leave-btn" onclick="deleteCloudAccount(\'' + safeDelName + '\')" title="Удалить аккаунт из базы">🗑️ Удалить</button>';
 
         }
@@ -542,6 +544,85 @@ function applyPunishment(targetName, newStatus) {
     renderProfile();
     if (typeof renderAdminPanel === 'function') renderAdminPanel();
 }
+// Открытие окна выбора сброса (только для Разработчика)
+function openResetProfileModal(targetName) {
+    if (currentUser.role !== 'dev') return;
+    const targetObj = usersRegistry[targetName];
+    if (!targetObj || targetObj.role === 'dev') return;
+
+    document.getElementById('resetTargetNameInput').value = targetName;
+    document.getElementById('resetTargetLabel').textContent = targetName;
+    document.getElementById('resetProfileModal').classList.add('open');
+}
+
+function closeResetProfileModal() {
+    document.getElementById('resetProfileModal').classList.remove('open');
+}
+
+function executeProfileReset(mode) {
+    if (currentUser.role !== 'dev') return;
+    const targetName = document.getElementById('resetTargetNameInput').value;
+    const targetObj = usersRegistry[targetName];
+    if (!targetObj || targetObj.role === 'dev') return;
+
+    let currentName = targetName;
+    const actionsLog = [];
+
+    if (mode === 'name' || mode === 'all') {
+        const newName = 'Гражданин';
+        if (currentName !== newName) {
+            delete usersRegistry[currentName];
+            if (!targetObj.id) {
+                const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+                delete myDummies[currentName];
+                localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
+            }
+            if (typeof renameAuthorEverywhere === 'function') {
+                renameAuthorEverywhere(currentName, newName);
+            }
+            targetObj.name = newName;
+            currentName = newName;
+        }
+        actionsLog.push('никнейм');
+    }
+
+    if (mode === 'bio' || mode === 'all') {
+        targetObj.bio = 'Житель города абсолютного безумия.';
+        actionsLog.push('описание');
+    }
+
+    if (mode === 'avatar' || mode === 'all') {
+        targetObj.avatar = '';
+        if (mode === 'all') targetObj.banner = '';
+        actionsLog.push('аватарку');
+    }
+
+    usersRegistry[currentName] = targetObj;
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+
+    if (!targetObj.id) {
+        const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+        myDummies[currentName] = targetObj;
+        localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
+    }
+
+    if (typeof pushProfileToCloud === 'function') {
+        pushProfileToCloud(targetObj);
+    }
+
+    if (typeof addAdminLog === 'function') {
+        addAdminLog('🧹 Сброс профиля', '#f59e0b', 'Разработчик <strong>' + currentUser.name + '</strong> сбросил ' + actionsLog.join(', ') + ' жителя <strong>' + targetName + '</strong>.');
+    }
+
+    closeResetProfileModal();
+    viewingUserName = currentName;
+    renderProfile();
+    if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
+    if (typeof renderFactions === 'function') renderFactions();
+    if (typeof renderAdminPanel === 'function') renderAdminPanel();
+}
+
 
 function assignUserRole(targetName, newRole) {
     const roleNames = { user: 'Обычный гражданин', admin: 'Член Управы (Админ)', dev: 'Разработчик' };
