@@ -2680,3 +2680,10 @@ img[src="favicon.png"] {
     padding: 3px;
     box-sizing: border-box;
 }
+/* Убираем любой дублирующий бейдж движения рядом с официальным ником Управы */
+.post-header:has(.nick-uprava-official) span[class*="badge"],
+.post-header:has(.nick-uprava-official) span[class*="faction"],
+.post-author-info:has(.nick-uprava-official) > span:not(.nick-uprava-official):not(.post-time),
+.comment-author-wrap:has(.nick-uprava-official) > span:not(.nick-uprava-official) {
+    display: none !important;
+}

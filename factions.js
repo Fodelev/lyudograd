@@ -254,11 +254,13 @@ function saveAndRenderFactions() {
 }
 
 renderFactions();
-// Передаем системное движение «Управа Людограда» официальному аккаунту с золотой галочкой
-if (typeof factions !== 'undefined' && Array.isArray(factions)) {
-    let updatedUpravaFaction = false;
+// Передаем системное движение «Управа» официальному аккаунту с золотой галочкой
+function syncUpravaFactionOwner() {
+    if (typeof factions === 'undefined' || !Array.isArray(factions)) return;
+    let updated = false;
     factions.forEach(f => {
-        if (f.isSystem || (f.title && f.title.includes('Управа'))) {
+        const titleLow = (f.title || '').toLowerCase();
+        if (f.isSystem || f.id === 1 || titleLow.includes('управ')) {
             if (f.leader !== 'Управа Людограда') {
                 const oldLeader = f.leader;
                 f.leader = 'Управа Людограда';
@@ -268,12 +270,21 @@ if (typeof factions !== 'undefined' && Array.isArray(factions)) {
                         f.members.unshift('Управа Людограда');
                     }
                 }
-                updatedUpravaFaction = true;
+                updated = true;
             }
         }
     });
-    if (updatedUpravaFaction) {
+    if (updated) {
         localStorage.setItem('rp_factions', JSON.stringify(factions));
-        if (typeof renderFactions === 'function') renderFactions();
     }
+}
+
+syncUpravaFactionOwner();
+if (typeof renderFactions === 'function') {
+    const origRenderFactionsForUprava = renderFactions;
+    renderFactions = function() {
+        syncUpravaFactionOwner();
+        origRenderFactionsForUprava();
+    };
+    renderFactions();
 }
