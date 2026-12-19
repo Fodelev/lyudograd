@@ -375,20 +375,29 @@ function applyCloudStateRow(key, data) {
     }
 }
 
-// Фоновая синхронизация каждые 5 секунд (новые посты, движения, сообщения и роли)
+// Экономная фоновая синхронизация (раз в 25 сек и только когда вкладка открыта)
 setInterval(async () => {
-    if (!currentAuthUserId || !sbClient) return;
+    if (!currentAuthUserId || !sbClient || document.hidden) return;
 
     const { data: stateRows } = await sbClient.from('app_state').select('*');
     if (stateRows) {
         stateRows.forEach(row => applyCloudStateRow(row.key, row.data));
+        const dRow = stateRows.find(r => r.key === 'dummies');
+        if (dRow && dRow.data && typeof dRow.data === 'object') {
+            Object.values(dRow.data).forEach(d => {
+                usersRegistry[d.name] = Object.assign({}, usersRegistry[d.name], d);
+            });
+        }
     }
 
-        const { data: allProfiles } = await sbClient.from('profiles').select('*');
+    // Не качаем тяжелые картинки (avatar, banner) в фоне — только легкие поля статуса и ролей
+    const { data: allProfiles } = await sbClient
+        .from('profiles')
+        .select('id, name, username, bio, role, status, strike_info, has_posted, joined_date, last_seen');
+
     if (allProfiles) {
         let profilesChanged = false;
         allProfiles.forEach(p => {
-            // Удаляем старый ключ в реестре, если игрок с этим id сменил имя
             Object.keys(usersRegistry).forEach(existingName => {
                 if (usersRegistry[existingName] && usersRegistry[existingName].id === p.id && existingName !== p.name) {
                     delete usersRegistry[existingName];
@@ -397,23 +406,21 @@ setInterval(async () => {
             });
 
             const old = usersRegistry[p.name];
-            if (!old || old.role !== p.role || old.status !== p.status || old.avatar !== (p.avatar || '') || old.bio !== (p.bio || '') || old.username !== p.username || old.lastSeen !== p.last_seen) {
+            if (!old || old.role !== p.role || old.status !== p.status || old.bio !== (p.bio || '') || old.username !== p.username || old.lastSeen !== p.last_seen) {
                 profilesChanged = true;
             }
-            usersRegistry[p.name] = {
+            usersRegistry[p.name] = Object.assign({}, old || {}, {
                 id: p.id,
                 name: p.name,
                 username: p.username,
                 bio: p.bio || '',
-                avatar: p.avatar || '',
-                banner: p.banner || '',
                 role: p.role || 'user',
                 status: p.status || 'active',
                 strikeInfo: p.strike_info || null,
                 hasPosted: Boolean(p.has_posted),
                 joinedDate: p.joined_date || '17 декабря 2026 г.',
                 lastSeen: p.last_seen
-            };
+            });
             if (p.id === currentAuthUserId) {
                 currentUser = Object.assign({}, usersRegistry[p.name]);
             }
@@ -430,9 +437,8 @@ setInterval(async () => {
             if (typeof renderProfile === 'function') renderProfile();
             if (typeof renderAdminPanel === 'function') renderAdminPanel();
         }
-    
     }
-}, 5000);
+}, 25000);
 // Автоматическая отправка заглушек в облако при их создании или смене роли
 const origSetForDummies = localStorage.setItem.bind(localStorage);
 localStorage.setItem = function(key, value) {
