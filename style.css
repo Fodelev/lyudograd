@@ -2673,3 +2673,10 @@ textarea:focus { outline: none; border-color: #4a6ee0; }
 .god-menu-item:hover {
     background-color: #242834;
 }
+/* --- РОВНОЕ ОТОБРАЖЕНИЕ ГЕРБА В АВАТАРКЕ УПРАВЫ --- */
+img[src="favicon.png"] {
+    object-fit: contain !important;
+    background-color: #181a20;
+    padding: 3px;
+    box-sizing: border-box;
+}
