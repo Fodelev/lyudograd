@@ -315,7 +315,7 @@ function deleteOwnAccount() {
 const originalSetItem = localStorage.setItem.bind(localStorage);
 localStorage.setItem = function(key, value) {
     originalSetItem(key, value);
-    if (!currentAuthUserId || !sbClient || (typeof isCloudReady !== 'undefined' && !isCloudReady)) return;
+    if (!currentAuthUserId || !sbClient) return;
 
     const cloudMap = {
         'rp_posts': 'posts',
