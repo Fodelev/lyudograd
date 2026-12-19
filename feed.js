@@ -245,6 +245,8 @@ function formatLocalPostTime(postObj) {
 }
 
 function renderPosts() {
+        const upravaWrap = document.getElementById('postAsUpravaWrapper');
+    if (upravaWrap) upravaWrap.style.display = (currentUser.role === 'dev') ? 'inline-flex' : 'none';
     
     const banner = document.getElementById('welcomeBanner');
     if (banner) {
@@ -377,6 +379,10 @@ function createPost() {
     const textInput = document.getElementById('postTextInput');
     const text = textInput.value.trim();
         const pollData = collectPollDataFromBuilder();
+        const upravaCheck = document.getElementById('postAsUpravaCheckbox');
+        const isUpravaPost = (currentUser.role === 'dev') && upravaCheck && upravaCheck.checked;
+        const postAuthorName = isUpravaPost ? 'Управа Людограда' : currentUser.name;
+
     if (pollData === 'INVALID') return;
     if (!text) {
         alert('Напиши хоть что-нибудь в тексте поста!');
@@ -386,7 +392,8 @@ function createPost() {
     const timeString = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
     posts.unshift({
         id: Date.now(),
-        author: currentUser.name,
+        author: postAuthorName,
+        isOfficial: isUpravaPost,
         faction: "",
         text: text,
         time: timeString,
@@ -399,6 +406,7 @@ function createPost() {
     saveAndRender();
     textInput.value = '';
     togglePollBuilder(false);
+    if (upravaCheck) upravaCheck.checked = false;
     toggleCreator(false);
 }
 
@@ -418,6 +426,10 @@ function addComment(postId) {
     const input = document.getElementById('commentInput-' + postId);
     const text = input.value.trim();
      const pollData = collectPollDataFromBuilder();
+    const upravaCheck = document.getElementById('postAsUpravaCheckbox');
+    const isUpravaPost = (currentUser.role === 'dev') && upravaCheck && upravaCheck.checked;
+    const postAuthorName = isUpravaPost ? 'Управа Людограда' : currentUser.name;
+
     if (pollData === 'INVALID') return;
     if (!text && !pollData) return;
 

@@ -2601,3 +2601,75 @@ textarea:focus { outline: none; border-color: #4a6ee0; }
     padding-top: 12px;
     border-top: 1px solid #262a34;
 }
+/* --- УПРАВА, ЛЮБИМЕЦ АРХИТЕКТОРА И МЕНЮ ДЕЙСТВИЙ --- */
+.nick-uprava-official {
+    color: #fbbf24;
+    font-weight: 800;
+    text-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.uprava-verified-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background-color: #fbbf24;
+    color: #0e1015;
+    font-size: 10px;
+    font-weight: 900;
+}
+
+/* Статичное бирюзово-изумрудное свечение для «Любимца Архитектора» (без переливания) */
+.nick-architect-fav {
+    color: #2dd4bf;
+    font-weight: 800;
+    text-shadow: 0 0 10px rgba(45, 212, 191, 0.7), 0 0 20px rgba(45, 212, 191, 0.35);
+}
+
+.ach-favorite {
+    border-color: rgba(45, 212, 191, 0.75);
+    background: linear-gradient(135deg, rgba(45, 212, 191, 0.22), rgba(13, 148, 136, 0.12));
+    color: #99f6e4;
+    box-shadow: 0 0 12px rgba(45, 212, 191, 0.25);
+}
+
+.god-actions-dropdown {
+    display: none;
+    position: absolute;
+    top: 42px;
+    right: 0;
+    min-width: 245px;
+    background-color: #181a20;
+    border: 1px solid #383e4e;
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.85);
+    z-index: 350;
+}
+
+.god-actions-dropdown.open {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.god-menu-item {
+    background: none;
+    border: none;
+    color: #e5e7eb;
+    text-align: left;
+    padding: 9px 12px;
+    font-size: 13px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 0.15s;
+}
+
+.god-menu-item:hover {
+    background-color: #242834;
+}

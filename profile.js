@@ -1263,3 +1263,165 @@ renderProfile = function() {
     origRenderProfileForGb();
     renderGuestbook(viewingUserName || currentUser.name);
 };
+// --- СИСТЕМНЫЙ ПРОФИЛЬ УПРАВЫ, СВЕЧЕНИЕ ЛЮБИМЧИКА И МЕНЮ ДЕЙСТВИЙ РАЗРАБОТЧИКА ---
+
+// Регистрируем официальный аккаунт Управы для постов от лица системы
+usersRegistry['Управа Людограда'] = Object.assign({
+    name: 'Управа Людограда',
+    username: 'uprava_official',
+    bio: 'Официальное ведомство и администрация города Людоград.',
+    avatar: 'favicon.png',
+    banner: '',
+    role: 'system_uprava',
+    status: 'active',
+    joinedDate: '17 декабря 2026 г.'
+}, usersRegistry['Управа Людограда'] || {});
+
+// Перехват отрисовки ника (добавляем свечение Любимца Архитектора, кастомный цвет и бейдж Управы)
+const origRenderNickForArch = renderNickHTML;
+renderNickHTML = function(userName) {
+    if (userName === 'Управа Людограда') {
+        return '<span class="nick-uprava-official" title="Официальное ведомство Людограда">🏛️ Управа Людограда <span class="uprava-verified-mark">✓</span></span>';
+    }
+
+    const u = usersRegistry[userName];
+    let baseHTML = origRenderNickForArch(userName);
+
+    if (u && u.role !== 'dev' && u.role !== 'admin') {
+        if (u.isArchitectFavorite) {
+            baseHTML = '<span class="nick-architect-fav" title="✨ Любимец Архитектора">' + userName + '</span>';
+        } else if (u.customNickColor) {
+            baseHTML = '<span style="color: ' + u.customNickColor + '; font-weight: bold; text-shadow: 0 0 8px ' + u.customNickColor + '55;">' + userName + '</span>';
+        }
+    }
+    return baseHTML;
+};
+
+// Добавляем секретную 23-ю ачивку «Любимец Архитектора» в каталог достижений
+const origGetUserAchievements = getUserAchievements;
+getUserAchievements = function(userName) {
+    const list = origGetUserAchievements(userName);
+    const u = usersRegistry[userName] || {};
+    list.unshift({
+        icon: '✨',
+        title: 'Любимец Архитектора',
+        desc: 'Особое расположение создателя Людограда (дарует уникальное свечение ника)',
+        rarity: 'favorite',
+        unlocked: Boolean(u.isArchitectFavorite)
+    });
+    return list;
+};
+
+// Выдача / снятие ачивки «Любимец Архитектора»
+function toggleArchitectFavorite(targetName) {
+    if (currentUser.role !== 'dev') return;
+    const u = usersRegistry[targetName];
+    if (!u) return;
+
+    u.isArchitectFavorite = !u.isArchitectFavorite;
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+    if (!u.id) {
+        const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+        myDummies[targetName] = u;
+        localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
+    }
+    if (typeof pushProfileToCloud === 'function') pushProfileToCloud(u);
+
+    if (typeof addNotification === 'function' && u.isArchitectFavorite) {
+        addNotification(targetName, currentUser.name, 'даровал(а) вам секретную ачивку «✨ Любимец Архитектора»!', 'profile');
+    }
+
+    renderProfile();
+    if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
+}
+
+// Смена персонального цвета ника жителя
+function changeUserCustomNickColor(targetName) {
+    if (currentUser.role !== 'dev') return;
+    const u = usersRegistry[targetName];
+    if (!u) return;
+
+    const choice = prompt(
+        'Введите HEX-цвет ника для «' + targetName + '» (например: #ff6b6b, #38bdf8, #a78bfa, #f472b6) или оставьте пустым, чтобы сбросить цвет:',
+        u.customNickColor || '#38bdf8'
+    );
+    if (choice === null) return;
+
+    u.customNickColor = choice.trim();
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+    if (!u.id) {
+        const myDummies = JSON.parse(localStorage.getItem('rp_my_dummies')) || {};
+        myDummies[targetName] = u;
+        localStorage.setItem('rp_my_dummies', JSON.stringify(myDummies));
+    }
+    if (typeof pushProfileToCloud === 'function') pushProfileToCloud(u);
+
+    renderProfile();
+    if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
+}
+
+// Сворачиваем все кнопки власти в одно аккуратное выпадающее меню «⚡ Действия» рядом с «Написать лично»
+function toggleGodActionsMenu(event) {
+    event.stopPropagation();
+    const menu = document.getElementById('godActionsDropdown');
+    if (menu) menu.classList.toggle('open');
+}
+
+document.addEventListener('click', () => {
+    const menu = document.getElementById('godActionsDropdown');
+    if (menu) menu.classList.remove('open');
+});
+
+const origRenderProfileForGodMenu = renderProfile;
+renderProfile = function() {
+    origRenderProfileForGodMenu();
+
+    const targetName = viewingUserName || currentUser.name;
+    if (targetName === currentUser.name) return;
+
+    const actionsBox = document.getElementById('passportActionButtons');
+    if (!actionsBox) return;
+
+    const targetObj = usersRegistry[targetName];
+    if (!targetObj) return;
+
+    const safeName = targetName.replace(/'/g, "\\'");
+    const isStaffUser = typeof isStaff === 'function' && isStaff();
+    const isDevUser = currentUser.role === 'dev';
+
+    if (!isStaffUser && !isDevUser) return;
+
+    // Оставляем снаружи только кнопку «✉️ Написать лично», а остальные прячем в меню «⚡ Действия»
+    let menuItemsHTML = '';
+
+    if (isDevUser) {
+        const favLabel = targetObj.isArchitectFavorite ? '💔 Забрать «Любимца Архитектора»' : '✨ Выдать «Любимца Архитектора»';
+        menuItemsHTML += '<button type="button" class="god-menu-item" onclick="toggleArchitectFavorite(\'' + safeName + '\')">' + favLabel + '</button>';
+        menuItemsHTML += '<button type="button" class="god-menu-item" onclick="changeUserCustomNickColor(\'' + safeName + '\')">🎨 Сменить цвет ника</button>';
+        if (targetObj.role !== 'dev') {
+            menuItemsHTML += '<button type="button" class="god-menu-item" onclick="openResetProfileModal(\'' + safeName + '\')">🧹 Сбросить профиль...</button>';
+        }
+        menuItemsHTML += '<div class="dropdown-divider"></div>';
+    }
+
+    if (targetObj.role !== 'dev' && !(currentUser.role === 'admin' && targetObj.role === 'admin')) {
+        menuItemsHTML += '<button type="button" class="god-menu-item" style="color: #fbbf24;" onclick="openBanModal(\'' + safeName + '\')">🔨 Выдать наказание / Бан</button>';
+    }
+
+    if (isDevUser && targetObj.role !== 'dev') {
+        menuItemsHTML += '<button type="button" class="god-menu-item" style="color: #f87171;" onclick="deleteCloudAccount(\'' + safeName + '\')">🗑️ Удалить аккаунт навсегда</button>';
+    }
+
+    if (!menuItemsHTML) return;
+
+    actionsBox.innerHTML =
+        '<button class="publish-btn" style="padding: 8px 14px; font-size: 13px;" onclick="openDirectMessageWith(\'' + safeName + '\')">✉️ Написать лично</button>' +
+        '<div style="position: relative; display: inline-block;">' +
+            '<button type="button" class="faction-edit-btn" style="padding: 8px 14px; font-size: 13px; border-color: #fbbf24; color: #fbbf24;" onclick="toggleGodActionsMenu(event)">⚡ Действия ▼</button>' +
+            '<div id="godActionsDropdown" class="god-actions-dropdown" onclick="event.stopPropagation()">' +
+                menuItemsHTML +
+            '</div>' +
+        '</div>';
+};
