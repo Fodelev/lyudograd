@@ -254,3 +254,26 @@ function saveAndRenderFactions() {
 }
 
 renderFactions();
+// Передаем системное движение «Управа Людограда» официальному аккаунту с золотой галочкой
+if (typeof factions !== 'undefined' && Array.isArray(factions)) {
+    let updatedUpravaFaction = false;
+    factions.forEach(f => {
+        if (f.isSystem || (f.title && f.title.includes('Управа'))) {
+            if (f.leader !== 'Управа Людограда') {
+                const oldLeader = f.leader;
+                f.leader = 'Управа Людограда';
+                if (Array.isArray(f.members)) {
+                    f.members = f.members.filter(m => m !== oldLeader);
+                    if (!f.members.includes('Управа Людограда')) {
+                        f.members.unshift('Управа Людограда');
+                    }
+                }
+                updatedUpravaFaction = true;
+            }
+        }
+    });
+    if (updatedUpravaFaction) {
+        localStorage.setItem('rp_factions', JSON.stringify(factions));
+        if (typeof renderFactions === 'function') renderFactions();
+    }
+}

@@ -1261,7 +1261,7 @@ renderProfile = function() {
 // --- СИСТЕМНЫЙ ПРОФИЛЬ УПРАВЫ, СВЕЧЕНИЕ ЛЮБИМЧИКА И МЕНЮ ДЕЙСТВИЙ РАЗРАБОТЧИКА ---
 
 // Регистрируем официальный аккаунт Управы для постов от лица системы
-usersRegistry['Управа Людограда'] = Object.assign({
+usersRegistry['Управа Людограда'] = Object.assign({}, usersRegistry['Управа Людограда'] || {}, {
     name: 'Управа Людограда',
     username: 'uprava_official',
     bio: 'Официальное ведомство и администрация города Людоград.',
@@ -1270,7 +1270,7 @@ usersRegistry['Управа Людограда'] = Object.assign({
     role: 'system_uprava',
     status: 'active',
     joinedDate: '17 декабря 2026 г.'
-}, usersRegistry['Управа Людограда'] || {});
+});
 
 // Перехват отрисовки ника (добавляем свечение Любимца Архитектора, кастомный цвет и бейдж Управы)
 const origRenderNickForArch = renderNickHTML;
@@ -1420,3 +1420,14 @@ renderProfile = function() {
             '</div>' +
         '</div>';
 };
+// Жестко привязываем герб favicon.png к аватарке Управы Людограда
+const origRenderAvatarForUprava = renderAvatarHTML;
+renderAvatarHTML = function(userName, isSmall) {
+    if (userName === 'Управа Людограда') {
+        const size = isSmall ? 26 : 38;
+        return '<img src="favicon.png" alt="Управа" style="width: ' + size + 'px; height: ' + size + 'px; border-radius: 50%; object-fit: contain; background-color: #181a20; padding: 3px; border: 1px solid #fbbf24; flex-shrink: 0;">';
+    }
+    return origRenderAvatarForUprava(userName, isSmall);
+};
+if (typeof renderPosts === 'function') renderPosts();
+if (typeof renderFactions === 'function') renderFactions();
