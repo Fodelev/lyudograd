@@ -462,4 +462,56 @@ localStorage.setItem = function(key, value) {
         } catch (e) {}
     }
 };
+// --- СИНХРОНИЗАЦИЯ АЧИВКИ «ЛЮБИМЕЦ АРХИТЕКТОРА» И ЦВЕТА НИКА ---
+if (typeof pushProfileToCloud === 'function') {
+    const origPushProfileToCloud = pushProfileToCloud;
+    pushProfileToCloud = async function(profileObj) {
+        await origPushProfileToCloud(profileObj);
+        if (!profileObj || !profileObj.id || !sbClient) return;
+        await sbClient.from('profiles').update({
+            is_architect_favorite: Boolean(profileObj.isArchitectFavorite),
+            custom_nick_color: profileObj.customNickColor || ''
+        }).eq('id', profileObj.id);
+    };
+}
 
+async function syncSpecialNickAttributesFromCloud() {
+    if (!sbClient || !currentAuthUserId) return;
+    const { data } = await sbClient
+        .from('profiles')
+        .select('id, name, is_architect_favorite, custom_nick_color');
+    if (!data) return;
+
+    let changed = false;
+    data.forEach(p => {
+        const u = usersRegistry[p.name];
+        if (u) {
+            const fav = Boolean(p.is_architect_favorite);
+            const col = p.custom_nick_color || '';
+            if (u.isArchitectFavorite !== fav || (u.customNickColor || '') !== col) {
+                u.isArchitectFavorite = fav;
+                u.customNickColor = col;
+                changed = true;
+            }
+            if (p.id === currentAuthUserId && currentUser) {
+                currentUser.isArchitectFavorite = fav;
+                currentUser.customNickColor = col;
+            }
+        }
+    });
+
+    if (changed) {
+        const writeLocal = typeof originalSetItem === 'function' ? originalSetItem : localStorage.setItem.bind(localStorage);
+        writeLocal('rp_users_registry', JSON.stringify(usersRegistry));
+        writeLocal('rp_current_user', JSON.stringify(currentUser));
+        if (typeof renderPosts === 'function') renderPosts();
+        if (typeof renderChats === 'function') renderChats();
+        if (typeof renderProfile === 'function') renderProfile();
+        if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+    }
+}
+
+setTimeout(syncSpecialNickAttributesFromCloud, 1500);
+setInterval(() => {
+    if (!document.hidden) syncSpecialNickAttributesFromCloud();
+}, 25000);
