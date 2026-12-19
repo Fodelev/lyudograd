@@ -1,6 +1,6 @@
 const SUPABASE_URL = 'https://' + 'anunjqlblynsfphznygg' + '.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_TLiIBHtxf24AhHo1-m2y-A_jXdaKlT1';
-
+let isCloudReady = false;
 const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let authMode = 'login';
@@ -130,6 +130,7 @@ async function logoutUser() {
     localStorage.removeItem('rp_current_user');
     localStorage.removeItem('rp_master_staff');
     location.reload();
+    isCloudReady = true;
 }
 
 async function initCloudSession(userId) {
@@ -314,7 +315,7 @@ function deleteOwnAccount() {
 const originalSetItem = localStorage.setItem.bind(localStorage);
 localStorage.setItem = function(key, value) {
     originalSetItem(key, value);
-    if (!currentAuthUserId || !sbClient) return;
+    if (!currentAuthUserId || !sbClient || (typeof isCloudReady !== 'undefined' && !isCloudReady)) return;
 
     const cloudMap = {
         'rp_posts': 'posts',
@@ -343,16 +344,20 @@ function applyCloudStateRow(key, data) {
     if (!Array.isArray(data)) return;
     const writeLocal = typeof originalSetItem === 'function' ? originalSetItem : localStorage.setItem.bind(localStorage);
 
-    if (key === 'posts' && typeof posts !== 'undefined' && JSON.stringify(posts) !== JSON.stringify(data)) {
-                if (typeof checkNewActivityForNotifications === 'function') checkNewActivityForNotifications(data);
-        posts.splice(0, posts.length, ...data);
-        writeLocal('rp_posts', JSON.stringify(posts));
-        if (typeof renderPosts === 'function') renderPosts();
+    if (key === 'posts' && typeof posts !== 'undefined' && Array.isArray(data)) {
+        if (JSON.stringify(posts) !== JSON.stringify(data)) {
+            if (typeof checkNewActivityForNotifications === 'function') checkNewActivityForNotifications(data);
+            posts.splice(0, posts.length, ...data);
+            writeLocal('rp_posts', JSON.stringify(posts));
+            if (typeof renderPosts === 'function') renderPosts();
+        }
     }
-    if (key === 'chats' && typeof chats !== 'undefined' && JSON.stringify(chats) !== JSON.stringify(data)) {
-        chats.splice(0, chats.length, ...data);
-        writeLocal('rp_chats', JSON.stringify(chats));
-        if (typeof renderChats === 'function') renderChats();
+    if (key === 'chats' && typeof chats !== 'undefined' && Array.isArray(data)) {
+        if (JSON.stringify(chats) !== JSON.stringify(data)) {
+            chats.splice(0, chats.length, ...data);
+            writeLocal('rp_chats', JSON.stringify(chats));
+            if (typeof renderChats === 'function') renderChats();
+        }
     }
     if (key === 'factions' && typeof factions !== 'undefined' && JSON.stringify(factions) !== JSON.stringify(data)) {
         factions.splice(0, factions.length, ...data);
