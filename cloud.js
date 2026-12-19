@@ -323,6 +323,7 @@ localStorage.setItem = function(key, value) {
         'rp_suggestions': 'suggestions',
         'rp_reports': 'reports',
         'rp_admin_logs': 'logs',
+        'rp_guestbook': 'guestbook',
         'rp_my_dummies': 'dummies'
     };
 
@@ -372,6 +373,11 @@ function applyCloudStateRow(key, data) {
         adminLogs.splice(0, adminLogs.length, ...data);
         writeLocal('rp_admin_logs', JSON.stringify(adminLogs));
         if (typeof renderAdminPanel === 'function') renderAdminPanel();
+    }
+        if (key === 'guestbook' && typeof guestbookEntries !== 'undefined' && JSON.stringify(guestbookEntries) !== JSON.stringify(data)) {
+        guestbookEntries.splice(0, guestbookEntries.length, ...data);
+        writeLocal('rp_guestbook', JSON.stringify(guestbookEntries));
+        if (typeof renderGuestbook === 'function') renderGuestbook();
     }
 }
 
@@ -431,6 +437,7 @@ setInterval(async () => {
             writeLocal('rp_users_registry', JSON.stringify(usersRegistry));
             writeLocal('rp_current_user', JSON.stringify(currentUser));
             if (typeof updateTopAvatar === 'function') updateTopAvatar();
+            if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
             if (typeof renderPosts === 'function') renderPosts();
             if (typeof renderChats === 'function') renderChats();
             if (typeof renderFactions === 'function') renderFactions();

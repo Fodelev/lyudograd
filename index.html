@@ -78,8 +78,12 @@
             </div>
         </div>
 
+        <!-- ЛЕНТА -->
+        <!-- ЛЕНТА -->
         <div id="feed" class="page active">
-            <div class="feed-header">
+            <div class="feed-two-columns">
+                <div class="feed-main-col">
+                    <div class="header-card">
                 <h2 style="margin: 0;">Общая площадь</h2>
                 <button id="openCreatorBtn" class="open-creator-btn" onclick="toggleCreator(true)">+ Написать пост</button>
             </div>
@@ -95,11 +99,45 @@
                     <button class="close-creator-btn" onclick="toggleCreator(false)" title="Закрыть">✕</button>
                 </div>
                 <textarea id="postTextInput" placeholder="Что происходит в Людограде? Опубликовать указ, новость или манифест..."></textarea>
+                                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <button type="button" id="togglePollBuilderBtn" class="faction-edit-btn" onclick="togglePollBuilder()">📊 Прикрепить опрос</button>
+                        </div>
+                        <div id="pollBuilderBox" class="poll-builder-box" style="display: none;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <strong style="font-size: 13px; color: #93c5fd;">📊 Конструктор опроса (до 10 вариантов)</strong>
+                                <button type="button" class="close-creator-btn" onclick="togglePollBuilder(false)" title="Убрать опрос">✕</button>
+                            </div>
+                            <input type="text" id="pollQuestionInput" placeholder="Тема или вопрос опроса (необязательно)">
+                            <div id="pollOptionsInputs" class="poll-options-inputs"></div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px;">
+                                <button type="button" id="addPollOptionBtn" class="faction-edit-btn" onclick="addPollOptionInput()">+ Добавить вариант</button>
+                                <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #aaa; cursor: pointer;">
+                                    <input type="checkbox" id="pollAnonymousCheckbox"> 🕵️ Анонимный опрос
+                                </label>
+                            </div>
+                        </div>
                 <button class="publish-btn" onclick="createPost()">Опубликовать</button>
             </div>
 
-            <div id="postsContainer"></div>
+                    <div id="postsContainer"></div>
+                </div>
+
+                <aside class="feed-right-col">
+                    <div class="online-widget-card">
+                        <div class="online-widget-header">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span class="online-pulse-dot"></span>
+                                <strong>В городе сейчас</strong>
+                            </div>
+                            <span id="onlineUsersCount" class="online-count-pill">1</span>
+                        </div>
+                        <div id="onlineUsersWidgetList" class="online-widget-list"></div>
+                    </div>
+                </aside>
+            </div>
         </div>
+
+        <!-- БЕСЕДЫ -->
         <div id="chats" class="page">
             <div class="chats-layout">
                 <div class="chats-sidebar">
@@ -256,7 +294,20 @@
                     <div id="passportStatusAlert" class="status-alert-banner" style="display: none;"></div>
                     <div id="passportBadges" class="passport-badges"></div>
                     <div id="passportBio" class="passport-bio"></div>
-                    <div class="passport-stats">
+                    <div id="profileInfluenceBlock" class="influence-card"></div>
+                    <div id="profileAchievementsBlock" class="achievements-card"></div>
+                                        <div id="passportGuestbookSection" class="guestbook-card">
+                        <div class="guestbook-header">
+                            <strong>📖 Гостевая книга</strong>
+                            <span id="guestbookCountBadge" style="font-size: 12px; color: #888;">0</span>
+                        </div>
+                        <div class="guestbook-input-row">
+                            <input type="text" id="guestbookInput" placeholder="Оставить запись в гостевой книге жителя..." onkeydown="if(event.key === 'Enter') addGuestbookEntry()">
+                            <button type="button" class="publish-btn" style="padding: 8px 16px; font-size: 13px; flex-shrink: 0;" onclick="addGuestbookEntry()">Записать</button>
+                        </div>
+                        <div id="guestbookList" class="guestbook-list"></div>
+                    </div>
+                    <div class="passport-stats-grid" style="display: flex; flex-direction: row; align-items: center; gap: 28px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #262a34;">
                         <div class="stat-item">
                             <strong id="statPostsCount">0</strong>
                             <span>Публикаций</span>
@@ -267,8 +318,6 @@
                         </div>
                     </div>
                 </div>
-            </div>
-
             <div id="devRoleManager" class="dev-role-manager" style="display: none;"></div>
 
             <div id="profileEditor" class="post-creator" style="margin-top: 20px;">
@@ -400,6 +449,15 @@
                 <div style="border-top: 1px solid #333; margin: 4px 0;"></div>
                 <button type="button" class="ban-btn" style="width: 100%; padding: 10px 14px;" onclick="executeProfileReset('all')">🧹 Сбросить всё сразу</button>
             </div>
+        </div>
+    </div>
+    <div id="pollVotersModal" class="modal-overlay" onclick="closePollVotersModal()">
+        <div class="modal-box" onclick="event.stopPropagation()" style="max-height: 80vh; overflow-y: auto;">
+            <div class="creator-top">
+                <strong id="pollVotersModalTitle" style="font-size: 16px;">👥 Кто проголосовал</strong>
+                <button class="close-creator-btn" onclick="closePollVotersModal()">✕</button>
+            </div>
+            <div id="pollVotersList"></div>
         </div>
     </div>
 

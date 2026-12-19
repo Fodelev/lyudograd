@@ -2135,3 +2135,469 @@ textarea:focus { outline: none; border-color: #4a6ee0; }
 .notif-close-btn:hover {
     color: #fff;
 }
+/* --- ДВУХКОЛОНОЧНАЯ ЛЕНТА И ВИДЖЕТ «КТО В СЕТИ» --- */
+#feed {
+    max-width: 1020px !important;
+    width: 100% !important;
+}
+
+.feed-two-columns {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    width: 100%;
+}
+
+.feed-main-col {
+    flex: 1;
+    min-width: 0;
+    max-width: 680px;
+}
+
+.feed-right-col {
+    width: 270px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 20px;
+}
+
+.online-widget-card {
+    background-color: #181a20;
+    border: 1px solid #2b2f3a;
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.online-widget-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #262a34;
+    font-size: 14px;
+    color: #fff;
+}
+
+.online-pulse-dot {
+    width: 9px;
+    height: 9px;
+    background-color: #4ade80;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #4ade80;
+    display: inline-block;
+}
+
+.online-count-pill {
+    background-color: rgba(74, 222, 128, 0.14);
+    color: #4ade80;
+    border: 1px solid rgba(74, 222, 128, 0.3);
+    font-size: 12px;
+    font-weight: bold;
+    padding: 2px 8px;
+    border-radius: 10px;
+}
+
+.online-widget-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+.online-user-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: 0.15s;
+}
+
+.online-user-row:hover {
+    background-color: #222630;
+}
+
+.online-user-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.online-user-sub {
+    font-size: 11px;
+    color: #777;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+    .feed-two-columns {
+        flex-direction: column;
+    }
+    .feed-right-col {
+        width: 100%;
+        position: static;
+        order: -1;
+    }
+    .online-widget-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+}
+.feed-main-col .header-card {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 16px;
+}
+/* --- РЕЙТИНГ ВЛИЯНИЯ И ЗВАНИЯ В ПАСПОРТЕ --- */
+.influence-card {
+    margin-top: 14px;
+    background-color: #13151b;
+    border: 1px solid #282c37;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.influence-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.influence-rank-title {
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.influence-points-pill {
+    background-color: #1e222d;
+    border: 1px solid #353b4b;
+    color: #e5e7eb;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 2px 9px;
+    border-radius: 8px;
+}
+
+.influence-bar-bg {
+    width: 100%;
+    height: 6px;
+    background-color: #20242f;
+    border-radius: 99px;
+    overflow: hidden;
+}
+
+.influence-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 0.35s ease;
+}
+
+.influence-bottom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11px;
+    color: #888;
+    flex-wrap: wrap;
+}
+/* --- ДОСТИЖЕНИЯ (АЧИВКИ) В ПАСПОРТЕ --- */
+.achievements-card {
+    margin-top: 10px;
+    background-color: #13151b;
+    border: 1px solid #282c37;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ach-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.ach-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.ach-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: help;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    border: 1px solid #333;
+    background-color: #1a1d26;
+    color: #d1d5db;
+}
+
+.ach-pill:hover {
+    transform: translateY(-1px);
+}
+
+.ach-common {
+    border-color: #374151;
+    background-color: #1b1f29;
+    color: #d1d5db;
+}
+
+.ach-rare {
+    border-color: rgba(96, 165, 250, 0.45);
+    background-color: rgba(59, 130, 246, 0.12);
+    color: #93c5fd;
+}
+
+.ach-epic {
+    border-color: rgba(192, 132, 252, 0.5);
+    background-color: rgba(168, 85, 247, 0.14);
+    color: #e9d5ff;
+}
+
+.ach-legendary {
+    border-color: rgba(251, 191, 36, 0.65);
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(245, 158, 11, 0.08));
+    color: #fde68a;
+    box-shadow: 0 0 10px rgba(251, 191, 36, 0.15);
+}
+/* --- ОПРОСЫ В ПОСТАХ --- */
+.poll-builder-box {
+    background-color: #13151b;
+    border: 1px solid #2c313f;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.poll-options-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.poll-option-input-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.poll-option-input-row input {
+    flex: 1;
+}
+
+.post-poll-box {
+    margin-top: 10px;
+    background-color: #13151b;
+    border: 1px solid #282c37;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.post-poll-question {
+    font-size: 14px;
+    font-weight: bold;
+    color: #fff;
+    margin-bottom: 2px;
+}
+
+.post-poll-options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.poll-choice-btn {
+    position: relative;
+    width: 100%;
+    text-align: left;
+    background-color: #1b1e27;
+    border: 1px solid #303544;
+    border-radius: 8px;
+    padding: 9px 12px;
+    color: #e5e7eb;
+    font-size: 13px;
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.poll-choice-btn:hover {
+    border-color: #4a6ee0;
+    background-color: #212531;
+}
+
+.poll-choice-btn.my-choice {
+    border-color: #4a6ee0;
+}
+
+.poll-fill-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    background-color: rgba(74, 110, 224, 0.25);
+    z-index: 1;
+    transition: width 0.3s ease;
+}
+
+.poll-choice-btn.my-choice .poll-fill-bar {
+    background-color: rgba(74, 110, 224, 0.42);
+}
+
+.poll-choice-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.poll-pct-label {
+    font-weight: bold;
+    font-size: 12px;
+    color: #93c5fd;
+    flex-shrink: 0;
+}
+
+.post-poll-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: #888;
+    margin-top: 2px;
+}
+/* --- ЛИЧНЫЕ СООБЩЕНИЯ --- */
+.dm-badge-tag {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: bold;
+    color: #93c5fd;
+    background-color: rgba(59, 130, 246, 0.15);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    padding: 1px 6px;
+    border-radius: 6px;
+    margin-left: 6px;
+}
+/* --- ГОСТЕВАЯ КНИГА В ПАСПОРТЕ --- */
+.guestbook-card {
+    margin-top: 14px;
+    background-color: #13151b;
+    border: 1px solid #282c37;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.guestbook-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 15px;
+    color: #fff;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #242833;
+}
+
+.guestbook-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.guestbook-input-row input {
+    flex: 1;
+}
+
+.guestbook-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.guestbook-entry-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background-color: #181b23;
+    border: 1px solid #252935;
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+
+.guestbook-entry-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.guestbook-entry-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.guestbook-entry-text {
+    font-size: 13px;
+    color: #e5e7eb;
+    line-height: 1.4;
+    word-break: break-word;
+}
+/* --- ВЫРАВНИВАНИЕ СТАТИСТИКИ В ПАСПОРТЕ --- */
+.passport-stats,
+.profile-stats-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 28px !important;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #262a34;
+}
+
+.stat-item,
+.passport-stat-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.passport-stats-grid {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 28px !important;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #262a34;
+}

@@ -368,6 +368,267 @@ function getUserOnlineStatusHTML(userObj) {
     const dateStr = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
     return '<span style="color: #888;">● был в сети ' + dateStr + '</span>';
 }
+// Живой подсчет рейтинга влияния по актуальным постам, комментариям, чатам и реакциям
+function calculateUserInfluence(userName) {
+    let points = 0;
+    let stats = { posts: 0, comments: 0, messages: 0, reactions: 0, suggestions: 0 };
+
+    if (typeof posts !== 'undefined' && Array.isArray(posts)) {
+        posts.forEach(p => {
+            if (p.author === userName) {
+                stats.posts++;
+                points += 15;
+                if (p.userReactions) {
+                    const othersReacts = Object.keys(p.userReactions).filter(r => r !== userName && p.userReactions[r]).length;
+                    stats.reactions += othersReacts;
+                    points += othersReacts * 3;
+                }
+            }
+            if (Array.isArray(p.comments)) {
+                p.comments.forEach(c => {
+                    if (c.author === userName) {
+                        stats.comments++;
+                        points += 5;
+                    }
+                });
+            }
+        });
+    }
+
+    if (typeof chats !== 'undefined' && Array.isArray(chats)) {
+        chats.forEach(ch => {
+            if (Array.isArray(ch.messages)) {
+                ch.messages.forEach(m => {
+                    if (m.author === userName) {
+                        stats.messages++;
+                        points += 2;
+                        if (m.userReactions) {
+                            const othersMsgReacts = Object.keys(m.userReactions).filter(r => r !== userName && m.userReactions[r]).length;
+                            stats.reactions += othersMsgReacts;
+                            points += othersMsgReacts * 3;
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    if (typeof suggestions !== 'undefined' && Array.isArray(suggestions)) {
+        suggestions.forEach(s => {
+            if (s.author === userName) {
+                stats.suggestions++;
+                points += 10;
+            }
+        });
+    }
+
+    const ranks = [
+        { min: 0, title: '🌱 Новоприбывший', color: '#9ca3af' },
+        { min: 25, title: '🏙️ Обыватель площади', color: '#60a5fa' },
+        { min: 75, title: '🗣️ Голос улицы', color: '#34d399' },
+        { min: 180, title: '🔥 Активист Людограда', color: '#fbbf24' },
+        { min: 350, title: '🏛️ Почётный гражданин', color: '#c084fc' },
+        { min: 700, title: '👑 Легенда безумия', color: '#f87171' }
+    ];
+
+    let currentRank = ranks[0];
+    let nextRank = null;
+    for (let i = 0; i < ranks.length; i++) {
+        if (points >= ranks[i].min) {
+            currentRank = ranks[i];
+            nextRank = ranks[i + 1] || null;
+        }
+    }
+
+    let progressPercent = 100;
+    let nextLabel = 'Максимальный статус в городе';
+    if (nextRank) {
+        const span = nextRank.min - currentRank.min;
+        const gained = points - currentRank.min;
+        progressPercent = Math.min(100, Math.max(4, Math.round((gained / span) * 100)));
+        nextLabel = 'До звания «' + nextRank.title.replace(/^[^\s]+\s/, '') + '»: ' + (nextRank.min - points) + ' ОВ';
+    }
+
+    return { points, stats, currentRank, nextRank, progressPercent, nextLabel };
+}
+
+function renderInfluenceBlock(userName) {
+    const el = document.getElementById('profileInfluenceBlock');
+    if (!el) return;
+
+    const inf = calculateUserInfluence(userName);
+    el.innerHTML =
+        '<div class="influence-top-row">' +
+            '<div class="influence-rank-title" style="color: ' + inf.currentRank.color + ';">' + inf.currentRank.title + '</div>' +
+            '<div class="influence-points-pill">' + inf.points + ' ОВ</div>' +
+        '</div>' +
+        '<div class="influence-bar-bg">' +
+            '<div class="influence-bar-fill" style="width: ' + inf.progressPercent + '%; background-color: ' + inf.currentRank.color + ';"></div>' +
+        '</div>' +
+        '<div class="influence-bottom-row">' +
+            '<span>' + inf.nextLabel + '</span>' +
+            '<span title="Посты (+15) • Комменты (+5) • Сообщения (+2) • Реакции (+3)">📝 ' + inf.stats.posts + ' • 💬 ' + (inf.stats.comments + inf.stats.messages) + ' • ❤️ ' + inf.stats.reactions + '</span>' +
+        '</div>';
+}
+// Расчет и отрисовка 22 достижений гражданина Людограда
+function getUserAchievements(userName) {
+    const userObj = usersRegistry[userName] || {};
+    let postsCount = 0;
+    let hasLongPost = false;
+    let maxSinglePostReacts = 0;
+    let totalReacts = 0;
+    let commentsCount = 0;
+    let messagesCount = 0;
+    let ownChatsCount = 0;
+    let suggestionsCount = 0;
+    let hasAcceptedSuggestion = false;
+    let hasNightActivity = false;
+
+    const checkNight = (ts, timeStr) => {
+        if (ts) {
+            const h = new Date(ts).getHours();
+            if (h >= 1 && h < 5) hasNightActivity = true;
+        } else if (typeof timeStr === 'string' && timeStr.includes(':')) {
+            const h = parseInt(timeStr.split(':')[0], 10);
+            if (h >= 1 && h < 5) hasNightActivity = true;
+        }
+    };
+
+    if (typeof posts !== 'undefined' && Array.isArray(posts)) {
+        posts.forEach(p => {
+            if (p.author === userName) {
+                postsCount++;
+                if (p.text && p.text.length >= 500) hasLongPost = true;
+                checkNight(p.createdAt || (typeof p.id === 'number' && p.id > 1700000000000 ? p.id : null), p.time);
+
+                if (p.userReactions) {
+                    const rCount = Object.keys(p.userReactions).filter(r => r !== userName && p.userReactions[r]).length;
+                    totalReacts += rCount;
+                    if (rCount > maxSinglePostReacts) maxSinglePostReacts = rCount;
+                }
+            }
+            if (Array.isArray(p.comments)) {
+                p.comments.forEach(c => {
+                    if (c.author === userName) {
+                        commentsCount++;
+                        checkNight(c.createdAt, c.time);
+                    }
+                });
+            }
+        });
+    }
+
+    if (typeof chats !== 'undefined' && Array.isArray(chats)) {
+        chats.forEach(ch => {
+            if (!ch.isSystem && ch.author === userName) ownChatsCount++;
+            if (Array.isArray(ch.messages)) {
+                ch.messages.forEach(m => {
+                    if (m.author === userName) {
+                        messagesCount++;
+                        checkNight(m.createdAt, m.time);
+                        if (m.userReactions) {
+                            totalReacts += Object.keys(m.userReactions).filter(r => r !== userName && m.userReactions[r]).length;
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    let isFactionLeader = false;
+    let isFactionMember = false;
+    if (typeof factions !== 'undefined' && Array.isArray(factions)) {
+        factions.forEach(f => {
+            if (f.leader === userName) isFactionLeader = true;
+            if (Array.isArray(f.members) && f.members.includes(userName)) isFactionMember = true;
+        });
+    }
+
+    if (typeof suggestions !== 'undefined' && Array.isArray(suggestions)) {
+        suggestions.forEach(s => {
+            if (s.author === userName) {
+                suggestionsCount++;
+                if (s.status === 'accepted' || s.status === 'in_progress') hasAcceptedSuggestion = true;
+            }
+        });
+    }
+
+    let reportsCount = 0;
+    if (typeof reports !== 'undefined' && Array.isArray(reports)) {
+        reportsCount = reports.filter(r => r.reporter === userName).length;
+    }
+
+    const joined = userObj.joinedDate || '';
+    const isOld = joined.includes('декабря 2026');
+
+    const catalog = [
+        { icon: '👁️', title: 'Архитектор безумия', desc: 'Создатель и разработчик города', rarity: 'legendary', unlocked: userObj.role === 'dev' },
+        { icon: '🛡️', title: 'Рука Управы', desc: 'Назначен членом городской администрации', rarity: 'epic', unlocked: userObj.role === 'admin' },
+        { icon: '🏛️', title: 'Олд Людограда', desc: 'Зарегистрировался в первый месяц запуска города (декабрь 2026)', rarity: 'epic', unlocked: isOld },
+        { icon: '🚩', title: 'Вождь движения', desc: 'Основал и возглавляет собственное движение', rarity: 'rare', unlocked: isFactionLeader },
+        { icon: '🤝', title: 'Свой в доску', desc: 'Вступил хотя бы в одно движение города', rarity: 'common', unlocked: isFactionMember },
+
+        { icon: '🎤', title: 'Первый крик с трибуны', desc: 'Опубликовал свой первый пост на Общей площади', rarity: 'common', unlocked: postsCount >= 1 || Boolean(userObj.hasPosted) },
+        { icon: '📰', title: 'Городской глашатай', desc: 'Написал 5 постов на Площади', rarity: 'common', unlocked: postsCount >= 5 },
+        { icon: '📢', title: 'Рупор Людограда', desc: 'Написал 15 постов на Площади', rarity: 'rare', unlocked: postsCount >= 15 },
+        { icon: '📜', title: 'Летописец хаоса', desc: 'Написал 30 постов на Площади', rarity: 'epic', unlocked: postsCount >= 30 },
+        { icon: '📖', title: 'Толстой из подворотни', desc: 'Написал длинный пост от 500 символов', rarity: 'rare', unlocked: hasLongPost },
+
+        { icon: '✨', title: 'Замечен в толпе', desc: 'Получил 5 реакций от других жителей', rarity: 'common', unlocked: totalReacts >= 5 },
+        { icon: '🔥', title: 'Лидер мнений', desc: 'Собрал 25 реакций от других граждан', rarity: 'rare', unlocked: totalReacts >= 25 },
+        { icon: '🌟', title: 'Кумир Площади', desc: 'Собрал 75 реакций от жителей города', rarity: 'epic', unlocked: totalReacts >= 75 },
+        { icon: '💣', title: 'Взрыв мозга', desc: 'Один пост собрал 10 и более реакций', rarity: 'epic', unlocked: maxSinglePostReacts >= 10 },
+
+        { icon: '🗣️', title: 'Завсегдатай Таверны', desc: 'Отправил 20 сообщений в городских беседах', rarity: 'common', unlocked: messagesCount >= 20 },
+        { icon: '🎙️', title: 'Душа компании', desc: 'Отправил 100 сообщений в беседах', rarity: 'rare', unlocked: messagesCount >= 100 },
+        { icon: '💬', title: 'Комментатор от бога', desc: 'Оставил 15 комментариев под постами', rarity: 'rare', unlocked: commentsCount >= 15 },
+        { icon: '🚪', title: 'Хозяин притона', desc: 'Создал собственную беседу или канал', rarity: 'common', unlocked: ownChatsCount >= 1 },
+
+        { icon: '🧠', title: 'Рационализатор', desc: 'Подал идею в раздел «Предложения»', rarity: 'common', unlocked: suggestionsCount >= 1 },
+        { icon: '🏆', title: 'Гений города', desc: 'Предложение получило статус «Принято» или «В разработке»', rarity: 'epic', unlocked: hasAcceptedSuggestion },
+        { icon: '⚖️', title: 'Бдительный гражданин', desc: 'Отправил сигнал о нарушении в Управу', rarity: 'common', unlocked: reportsCount >= 1 },
+        { icon: '🦉', title: 'Полуночник', desc: 'Проявлял активность глубокой ночью (с 01:00 до 05:00)', rarity: 'rare', unlocked: hasNightActivity }
+    ];
+
+    return catalog;
+}
+
+let isAchievementsExpanded = false;
+
+function toggleAchievementsBlock() {
+    isAchievementsExpanded = !isAchievementsExpanded;
+    const grid = document.getElementById('achGridContainer');
+    const arrow = document.getElementById('achToggleArrow');
+    if (grid) grid.style.display = isAchievementsExpanded ? 'flex' : 'none';
+    if (arrow) arrow.textContent = isAchievementsExpanded ? '▲' : '▼';
+}
+
+function renderAchievementsBlock(userName) {
+    const el = document.getElementById('profileAchievementsBlock');
+    if (!el) return;
+
+    const all = getUserAchievements(userName);
+    const unlocked = all.filter(a => a.unlocked);
+
+    let badgesHTML = '';
+    if (unlocked.length === 0) {
+        badgesHTML = '<div style="font-size: 12px; color: #777;">Пока нет открытых наград — проявите активность в городе!</div>';
+    } else {
+        badgesHTML = unlocked.map(a =>
+            '<div class="ach-pill ach-' + a.rarity + '" title="' + a.title + ': ' + a.desc + '">' +
+                '<span class="ach-icon">' + a.icon + '</span>' +
+                '<span class="ach-name">' + a.title + '</span>' +
+            '</div>'
+        ).join('');
+    }
+
+    el.innerHTML =
+        '<div class="ach-header-row" onclick="toggleAchievementsBlock()" style="cursor: pointer; user-select: none;">' +
+            '<span style="font-size: 13px; font-weight: bold; color: #e5e7eb;">🏅 Достижения гражданина</span>' +
+            '<span style="font-size: 12px; color: #888;">' + unlocked.length + ' из ' + all.length + ' <span id="achToggleArrow" style="margin-left: 4px; font-size: 10px;">' + (isAchievementsExpanded ? '▲' : '▼') + '</span></span>' +
+        '</div>' +
+        '<div id="achGridContainer" class="ach-grid" style="display: ' + (isAchievementsExpanded ? 'flex' : 'none') + ';">' + badgesHTML + '</div>';
+}
 
 function renderProfile() {
     const bannerEl = document.getElementById('passportBanner');
@@ -424,6 +685,11 @@ function renderProfile() {
     }
 
     let buttonsHTML = '';
+        if (!isOwnProfile) {
+        const safeDmName = targetUser.name.replace(/'/g, "\\'");
+        buttonsHTML += '<button class="publish-btn" style="padding: 8px 14px; font-size: 13px;" onclick="openDirectMessageWith(\'' + safeDmName + '\')">✉️ Написать лично</button>';
+    }
+
     if (isOwnProfile) {
         buttonsHTML = '<button class="faction-edit-btn" onclick="toggleProfileEditor(true)">✏️ Редактировать</button>';
     } else if (targetUser.role !== 'dev') {
@@ -483,6 +749,9 @@ function renderProfile() {
 
     postsCountEl.textContent = userPosts.length;
     commentsCountEl.textContent = userComments;
+        renderInfluenceBlock(targetUser.name);
+    renderAchievementsBlock(targetUser.name);
+
 }
 
 function applyPunishment(targetName, newStatus) {
@@ -835,3 +1104,162 @@ function saveUser() {
 
 
 updateTopAvatar();
+// Отрисовка виджета «В городе сейчас» справа от ленты
+function renderOnlineWidget() {
+    const listEl = document.getElementById('onlineUsersWidgetList');
+    const countEl = document.getElementById('onlineUsersCount');
+    if (!listEl || !countEl) return;
+
+    const now = Date.now();
+    const onlineUsers = Object.values(usersRegistry).filter(u => {
+        if (!u || !u.name) return false;
+        if (u.name === currentUser.name && u.id) return true;
+        if (!u.lastSeen) return false;
+        const diffMins = Math.floor((now - new Date(u.lastSeen).getTime()) / 60000);
+        return diffMins < 2;
+    });
+
+    // Гарантируем, что текущий авторизованный игрок всегда в списке
+    if (currentUser && currentUser.id && !onlineUsers.some(u => u.name === currentUser.name)) {
+        onlineUsers.unshift(currentUser);
+    }
+
+    countEl.textContent = onlineUsers.length;
+    listEl.innerHTML = '';
+
+    if (onlineUsers.length === 0) {
+        listEl.innerHTML = '<div style="font-size: 12px; color: #777; padding: 6px 0;">На улицах пока тихо...</div>';
+        return;
+    }
+
+    const roleTitles = { dev: 'Разработчик', admin: 'Член Управы', user: 'Гражданин' };
+
+    onlineUsers.forEach(u => {
+        const safeName = u.name.replace(/'/g, "\\'");
+        const row = document.createElement('div');
+        row.className = 'online-user-row';
+        row.onclick = () => openUserProfile(u.name);
+        row.innerHTML =
+            renderAvatarHTML(u.name, true) +
+            '<div class="online-user-info">' +
+                '<div>' + renderNickHTML(u.name) + '</div>' +
+                '<div class="online-user-sub">' + (roleTitles[u.role] || 'Гражданин') + '</div>' +
+            '</div>';
+        listEl.appendChild(row);
+    });
+}
+renderOnlineWidget();
+// Жестко блокируем всплывающий менеджер паролей Яндекс.Браузера / Chrome
+function disableBrowserAutofill() {
+    // Если игрок уже авторизован — удаляем скрытую форму с полем password из DOM,
+    // чтобы браузер вообще не включал менеджер паролей на странице
+    const authBox = document.getElementById('authScreen');
+    if (authBox && typeof currentUser !== 'undefined' && currentUser && currentUser.id) {
+        authBox.remove();
+    }
+
+    document.querySelectorAll('input, textarea').forEach(el => {
+        if (el.closest('#authScreen')) return;
+        el.setAttribute('autocomplete', 'one-time-code');
+        el.setAttribute('data-lpignore', 'true');
+        el.setAttribute('data-form-type', 'other');
+    });
+}
+disableBrowserAutofill();
+new MutationObserver(disableBrowserAutofill).observe(document.body, { childList: true, subtree: true });
+// --- ГОСТЕВАЯ КНИГА В ПАСПОРТЕ ---
+let guestbookEntries = JSON.parse(localStorage.getItem('rp_guestbook')) || [];
+
+function addGuestbookEntry() {
+    const input = document.getElementById('guestbookInput');
+    if (!input) return;
+
+    const text = input.value.trim();
+    if (!text) return;
+
+    const targetOwner = viewingUserName || currentUser.name;
+    const now = new Date();
+    const timeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+
+    guestbookEntries.unshift({
+        id: Date.now() + Math.random(),
+        owner: targetOwner,
+        author: currentUser.name,
+        text: text,
+        createdAt: Date.now(),
+        time: timeStr
+    });
+
+    input.value = '';
+    saveGuestbook();
+    renderGuestbook(targetOwner);
+}
+
+function deleteGuestbookEntry(entryId) {
+    const entry = guestbookEntries.find(e => e.id === entryId);
+    if (!entry) return;
+
+    const canDelete = entry.owner === currentUser.name || entry.author === currentUser.name || (typeof isStaff === 'function' && isStaff());
+    if (!canDelete) return;
+
+    guestbookEntries = guestbookEntries.filter(e => e.id !== entryId);
+    saveGuestbook();
+    renderGuestbook(entry.owner);
+}
+
+function renderGuestbook(targetOwner) {
+    const listEl = document.getElementById('guestbookList');
+    const countEl = document.getElementById('guestbookCountBadge');
+    if (!listEl) return;
+
+    const ownerName = targetOwner || viewingUserName || currentUser.name;
+    const entries = guestbookEntries.filter(e => e.owner === ownerName);
+
+    if (countEl) countEl.textContent = entries.length;
+    listEl.innerHTML = '';
+
+    if (entries.length === 0) {
+        listEl.innerHTML = '<div style="font-size: 13px; color: #777; text-align: center; padding: 14px 0;">В гостевой книге пока пусто — будьте первым!</div>';
+        return;
+    }
+
+    entries.forEach(entry => {
+        let displayTime = entry.time || '';
+        if (entry.createdAt) {
+            const d = new Date(entry.createdAt);
+            displayTime = d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+        }
+
+        const canDelete = entry.owner === currentUser.name || entry.author === currentUser.name || (typeof isStaff === 'function' && isStaff());
+        const delBtnHTML = canDelete
+            ? '<button type="button" class="notif-close-btn" onclick="deleteGuestbookEntry(' + entry.id + ')" title="Удалить запись">✕</button>'
+            : '';
+
+        const row = document.createElement('div');
+        row.className = 'guestbook-entry-row';
+        row.innerHTML =
+            renderAvatarHTML(entry.author, true) +
+            '<div class="guestbook-entry-body">' +
+                '<div class="guestbook-entry-top">' +
+                    '<div>' + renderNickHTML(entry.author) + '</div>' +
+                    '<div style="display: flex; align-items: center; gap: 6px;">' +
+                        '<span style="font-size: 11px; color: #777;">' + displayTime + '</span>' +
+                        delBtnHTML +
+                    '</div>' +
+                '</div>' +
+                '<div class="guestbook-entry-text">' + entry.text + '</div>' +
+            '</div>';
+        listEl.appendChild(row);
+    });
+}
+
+function saveGuestbook() {
+    localStorage.setItem('rp_guestbook', JSON.stringify(guestbookEntries));
+}
+
+// Автоматически обновляем гостевую книгу при открытии любого паспорта
+const origRenderProfileForGb = renderProfile;
+renderProfile = function() {
+    origRenderProfileForGb();
+    renderGuestbook(viewingUserName || currentUser.name);
+};

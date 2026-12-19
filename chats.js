@@ -615,3 +615,95 @@ function saveAndRenderChats() {
 }
 
 renderChats();
+// --- ЛИЧНЫЕ СООБЩЕНИЯ (ЛС) И ИХ УДАЛЕНИЕ ---
+function openDirectMessageWith(targetName) {
+    if (!targetName || targetName === currentUser.name) return;
+
+    let dmChat = chats.find(c =>
+        c.isDirect === true &&
+        Array.isArray(c.members) &&
+        c.members.includes(currentUser.name) &&
+        c.members.includes(targetName)
+    );
+
+    if (!dmChat) {
+        dmChat = {
+            id: Date.now(),
+            isSystem: false,
+            isPrivate: true,
+            isDirect: true,
+            author: currentUser.name,
+            avatar: '',
+            title: currentUser.name + ' ↔ ' + targetName,
+            desc: 'Личная переписка',
+            members: [currentUser.name, targetName],
+            pendingRequests: [],
+            pinnedMsg: null,
+            messages: []
+        };
+        chats.unshift(dmChat);
+        localStorage.setItem('rp_chats', JSON.stringify(chats));
+    }
+
+    const chatTabBtn = document.querySelectorAll('.sidebar .tab-btn')[1];
+    if (typeof openTab === 'function' && chatTabBtn) {
+        openTab('chats', chatTabBtn);
+    }
+    if (typeof selectChat === 'function') {
+        selectChat(dmChat.id);
+    }
+}
+
+function getDirectChatPartnerName(chat) {
+    if (!chat || !chat.isDirect || !Array.isArray(chat.members)) return null;
+    const partner = chat.members.find(m => m !== currentUser.name);
+    return partner || chat.members[0] || 'Собеседник';
+}
+
+function deleteDirectChat(chatId) {
+    const target = chats.find(c => c.id === chatId);
+    if (!target || !target.isDirect) return;
+
+    const isParticipant = Array.isArray(target.members) && target.members.includes(currentUser.name);
+    if (!isParticipant && currentUser.role !== 'dev') return;
+
+    if (!confirm('Удалить эту личную переписку навсегда для обоих собеседников?')) return;
+
+    const idx = chats.findIndex(c => c.id === chatId);
+    if (idx !== -1) {
+        chats.splice(idx, 1);
+        localStorage.setItem('rp_chats', JSON.stringify(chats));
+    }
+
+    if (typeof activeChatId !== 'undefined' && activeChatId === chatId) {
+        activeChatId = chats.length > 0 ? chats[0].id : null;
+    }
+
+    if (typeof renderChats === 'function') renderChats();
+}
+
+// Автоматически добавляем кнопку «🗑️ Удалить ЛС» в шапку открытого личного диалога
+setInterval(() => {
+    if (typeof activeChatId === 'undefined' || !activeChatId) return;
+    const currentChat = chats.find(c => c.id === activeChatId);
+    const headerRight = document.querySelector('.chat-window-header .chat-header-actions') || document.querySelector('.chat-window-header');
+    if (!headerRight) return;
+
+    const existingBtn = document.getElementById('deleteDmHeaderBtn');
+    if (currentChat && currentChat.isDirect) {
+        if (!existingBtn) {
+            const btn = document.createElement('button');
+            btn.id = 'deleteDmHeaderBtn';
+            btn.type = 'button';
+            btn.className = 'faction-leave-btn';
+            btn.style.marginLeft = '8px';
+            btn.textContent = '🗑️ Удалить ЛС';
+            btn.onclick = () => deleteDirectChat(currentChat.id);
+            headerRight.appendChild(btn);
+        } else {
+            existingBtn.onclick = () => deleteDirectChat(currentChat.id);
+        }
+    } else if (existingBtn) {
+        existingBtn.remove();
+    }
+}, 400);
