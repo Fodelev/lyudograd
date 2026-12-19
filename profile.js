@@ -679,17 +679,45 @@ function toggleProfileEditor(show) {
     }
 }
 
-function handleImageUpload(input, fieldName) {
+function handleImageUpload(input, type) {
     const file = input.files[0];
     if (!file) return;
+
     const reader = new FileReader();
     reader.onload = function(e) {
-        currentUser[fieldName] = e.target.result;
-        saveUser();
-        renderProfile();
+        const img = new Image();
+        img.onload = function() {
+            const canvas = document.createElement('canvas');
+            const maxW = type === 'avatar' ? 220 : 900;
+            const maxH = type === 'avatar' ? 220 : 300;
+            let w = img.width;
+            let h = img.height;
+
+            if (w > maxW || h > maxH) {
+                const ratio = Math.min(maxW / w, maxH / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+            }
+
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.75);
+            if (type === 'avatar') {
+                currentUser.avatar = compressedDataUrl;
+            } else if (type === 'banner') {
+                currentUser.banner = compressedDataUrl;
+            }
+            saveUser();
+            renderProfile();
+        };
+        img.src = e.target.result;
     };
     reader.readAsDataURL(file);
 }
+
 // Переименование автора во всех постах, комментариях, беседах, движениях и предложениях
 function renameAuthorEverywhere(oldName, newName) {
     if (!oldName || !newName || oldName === newName) return;
