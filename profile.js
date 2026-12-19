@@ -1152,11 +1152,6 @@ renderOnlineWidget();
 // Жестко блокируем всплывающий менеджер паролей Яндекс.Браузера / Chrome
 function disableBrowserAutofill() {
     // Если игрок уже авторизован — удаляем скрытую форму с полем password из DOM,
-    // чтобы браузер вообще не включал менеджер паролей на странице
-    const authBox = document.getElementById('authScreen');
-    if (authBox && typeof currentUser !== 'undefined' && currentUser && currentUser.id) {
-        authBox.remove();
-    }
 
     document.querySelectorAll('input, textarea').forEach(el => {
         if (el.closest('#authScreen')) return;

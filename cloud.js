@@ -135,7 +135,8 @@ async function logoutUser() {
 
 async function initCloudSession(userId) {
     currentAuthUserId = userId;
-    document.getElementById('authScreen').style.display = 'none';
+    const authScreenEl = document.getElementById('authScreen');
+    if (authScreenEl) authScreenEl.style.display = 'none';
 
     await sbClient.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', userId);
 
