@@ -451,7 +451,7 @@ function openFactionMembersModal(factionId) {
     if (!f) return;
 
     const isMember = Array.isArray(f.members) && f.members.includes(currentUser.name);
-    if (!isMember && !hasAdminRole()) return;
+   if (!isMember && !hasAdminRole() && !isGuestUser()) return;
 
     const modal = document.getElementById('factionMembersModal');
     const titleEl = document.getElementById('factionMembersModalTitle');
@@ -506,7 +506,7 @@ function renderFactions() {
         const isMember = f.members.includes(currentUser.name);
         const isLeader = f.leader === currentUser.name;
         const isLocked = Boolean(f.isClosed) || systemFaction;
-        const canSeeMembers = isMember || hasAdminRole();
+        const canSeeMembers = isMember || hasAdminRole() || isGuestUser();
         const color = systemFaction ? UPRAVA_COLOR : factionColor(f);
         const idArg = factionIdArg(f.id);
 

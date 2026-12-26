@@ -45,7 +45,7 @@
 
         <!-- Верхняя панель -->
         <div class="top-profile-wrapper" onclick="event.stopPropagation()">
-            <div class="notif-wrapper">
+            <div class="notif-wrapper" id="notifWrapper">
                 <button type="button" class="notif-bell-btn" onclick="toggleNotifMenu(event)" title="Уведомления">
                     🔔
                     <span id="notifCountBadge" class="notif-badge" style="display: none;">0</span>
@@ -60,7 +60,8 @@
             </div>
 
             <div class="profile-widget">
-                <div class="top-profile-bar" onclick="toggleTopProfileMenu(event)" title="Меню аккаунта">
+                <button type="button" id="topLoginBtn" class="top-login-btn" style="display: none;" onclick="openAuthModal('register')">🔐 Войти</button>
+                <div class="top-profile-bar" id="topProfileBar" onclick="toggleTopProfileMenu(event)" title="Меню аккаунта">
                     <div id="topProfileAvatar" class="top-avatar-circle">Ф</div>
                     <span id="topProfileName" class="top-profile-name">Фоделев</span>
                     <span class="caret">▼</span>
@@ -501,25 +502,27 @@
         </div>
     </div>
 
-    <!-- ===== ЭКРАН ВХОДА ===== -->
-    <div id="authScreen" class="auth-overlay">
-        <div class="auth-card">
+    <!-- ===== ОКНО ВХОДА / РЕГИСТРАЦИИ (открывается кнопкой «🔐 Войти») ===== -->
+    <div id="authScreen" class="auth-overlay hidden" onclick="if (event.target === this) closeAuthModal()">
+        <div class="auth-card" onclick="event.stopPropagation()">
+            <button type="button" class="auth-close-btn" onclick="closeAuthModal()" title="Закрыть">✕</button>
             <div class="auth-head">
                 <div class="auth-emblem">🏛️</div>
                 <h1>Людоград</h1>
                 <p>Город абсолютного безумия</p>
             </div>
             <div class="auth-tabs">
-                <button id="authTabLogin" type="button" class="auth-tab-btn active" onclick="switchAuthMode('login')">Вход</button>
-                <button id="authTabRegister" type="button" class="auth-tab-btn" onclick="switchAuthMode('register')">Регистрация</button>
+                <button id="authTabLogin" type="button" class="auth-tab-btn" onclick="switchAuthMode('login')">Вход</button>
+                <button id="authTabRegister" type="button" class="auth-tab-btn active" onclick="switchAuthMode('register')">Регистрация</button>
             </div>
-            <div id="authNameGroup" style="display: none;">
-                <input type="text" id="authDisplayName" placeholder="Позывной / имя персонажа (напр. Фоделев)" maxlength="30">
+            <div id="authNameGroup">
+                <input type="text" id="authDisplayName" placeholder="Позывной / имя персонажа (напр. Фоделев)" maxlength="30" onkeydown="if(event.key==='Enter') submitAuth()">
             </div>
-            <input type="text" id="authLoginInput" placeholder="Логин (латиница, цифры, _)" maxlength="24">
+            <input type="text" id="authLoginInput" placeholder="Логин (латиница, цифры, _)" maxlength="24" onkeydown="if(event.key==='Enter') submitAuth()">
             <input type="password" id="authPasswordInput" placeholder="Пароль (минимум 6 символов)" maxlength="64" onkeydown="if(event.key==='Enter') submitAuth()">
             <div id="authErrorMsg" class="auth-error" style="display: none;"></div>
-            <button id="authSubmitBtn" type="button" class="publish-btn auth-submit-btn" onclick="submitAuth()">Войти в город</button>
+            <button id="authSubmitBtn" type="button" class="publish-btn auth-submit-btn" onclick="submitAuth()">Получить паспорт и войти</button>
+            <button type="button" class="auth-guest-link" onclick="closeAuthModal()">👀 Просто посмотреть город без входа</button>
             <div class="auth-note">Логин нужен только для входа и не показывается другим жителям.</div>
         </div>
     </div>

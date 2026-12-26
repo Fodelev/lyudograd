@@ -10,6 +10,7 @@ let isCloudReady = false;
 let authMode = 'login';
 let currentAuthUserId = null;
 let isApplyingRemote = false;
+let isPublicGuestView = false;
 
 const lastPushedJson = {};
 
@@ -242,6 +243,29 @@ function showAuthError(msg) {
     errEl.textContent = msg;
     errEl.style.display = 'block';
 }
+// ---------- ОКНО ВХОДА / РЕГИСТРАЦИИ (по кнопке «🔐 Войти») ----------
+function openAuthModal(mode) {
+    const el = document.getElementById('authScreen');
+    if (!el) return;
+    switchAuthMode(mode || 'register');
+    el.classList.remove('hidden');
+    setTimeout(function () {
+        const first = (authMode === 'register')
+            ? document.getElementById('authDisplayName')
+            : document.getElementById('authLoginInput');
+        if (first) first.focus();
+    }, 60);
+}
+
+function closeAuthModal() {
+    const el = document.getElementById('authScreen');
+    if (!el) return;
+    el.classList.add('hidden');
+    const pass = document.getElementById('authPasswordInput');
+    if (pass) pass.value = '';
+    const err = document.getElementById('authErrorMsg');
+    if (err) { err.style.display = 'none'; err.textContent = ''; }
+}
 
 async function generateUniqueUsernameCloud(displayName) {
     const taken = new Set();
@@ -420,6 +444,7 @@ async function logoutUser() {
 async function initCloudSession(userId) {
     currentAuthUserId = userId;
     isCloudReady = true;
+    isPublicGuestView = false;
 
     // Полностью убираем форму входа из DOM: иначе менеджер паролей считает
     // страницу формой логина и подставляет логин/пароль во все поля.
@@ -651,7 +676,7 @@ function deleteOwnAccount() {
 
 // ---------- СИНХРОНИЗАЦИЯ ----------
 async function syncCloudState() {
-    if (!currentAuthUserId || !sbClient) return;
+    if ((!currentAuthUserId && !isPublicGuestView) || !sbClient) return;
     try {
         const { data: stateRows } = await sbClient.from('app_state').select('*');
         if (!Array.isArray(stateRows)) return;
@@ -663,7 +688,7 @@ async function syncCloudState() {
 }
 
 async function syncProfilesLight() {
-    if (!currentAuthUserId || !sbClient) return;
+    if ((!currentAuthUserId && !isPublicGuestView) || !sbClient) return;
     try {
         const res = await sbClient
             .from('profiles')
@@ -796,7 +821,7 @@ async function syncProfilesLight() {
 }
 
 async function syncSpecialNickAttributesFromCloud() {
-    if (!sbClient || !currentAuthUserId) return;
+    if (!sbClient || (!currentAuthUserId && !isPublicGuestView)) return;
     try {
         const res = await sbClient.from('profiles').select('id, is_architect_favorite, custom_nick_color');
         if (!res || res.error || !Array.isArray(res.data)) return;
@@ -843,7 +868,7 @@ async function syncSpecialNickAttributesFromCloud() {
 }
 
 async function backgroundSync() {
-    if (!currentAuthUserId || !sbClient || document.hidden) return;
+    if ((!currentAuthUserId && !isPublicGuestView) || !sbClient || document.hidden) return;
     await syncCloudState();
     await syncProfilesLight();
     await syncSpecialNickAttributesFromCloud();
@@ -854,7 +879,7 @@ try {
     if (sbClient) {
         sbClient.channel('ludograd-live')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'app_state' }, function (payload) {
-                if (!currentAuthUserId) return;
+                if (!currentAuthUserId && !isPublicGuestView) return;
                 const row = payload && (payload.new || payload.old);
                 if (!row || !row.key) return;
                 if (!payload.new) return;
@@ -868,7 +893,7 @@ try {
 
 // ---------- ТАЙМЕРЫ ----------
 setTimeout(function () {
-    if (currentAuthUserId) syncSpecialNickAttributesFromCloud();
+    if (currentAuthUserId || isPublicGuestView) syncSpecialNickAttributesFromCloud();
 }, 1500);
 
 setInterval(backgroundSync, 25000);
@@ -879,22 +904,108 @@ setInterval(function () {
 }, 45000);
 
 document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && currentAuthUserId) {
+    if (!document.hidden && (currentAuthUserId || isPublicGuestView)) {
         setTimeout(backgroundSync, 600);
     }
 });
 
-// ---------- СТАРТОВАЯ ПРОВЕРКА СЕССИИ ----------
-if (document.getElementById('authScreen')) switchAuthMode('login');
-(async function checkInitialAuth() {
+// ---------- ГОСТЕВОЙ ПРОСМОТР (БЕЗ ВХОДА) ----------
+async function loadPublicCloudData() {
     if (!sbClient) return;
+
+    // 1. Профили жителей (ники, роли, аватарки)
+    try {
+        const res = await sbClient.from('profiles').select('*');
+        if (res && !res.error && Array.isArray(res.data)) {
+            res.data.forEach(function (p) {
+                if (!p || !p.name) return;
+                const prev = usersRegistry[p.name] || {};
+                const normalized = normalizeUser({
+                    id: p.id,
+                    name: p.name,
+                    username: p.username || sanitizeToLatinUsername(p.name),
+                    bio: p.bio || '',
+                    avatar: p.avatar || '',
+                    banner: p.banner || '',
+                    role: p.role || 'user',
+                    status: p.status || 'active',
+                    strikeInfo: p.strike_info || null,
+                    hasPosted: Boolean(p.has_posted),
+                    joinedDate: p.joined_date || '17 декабря 2026 г.',
+                    lastSeen: p.last_seen || null,
+                    isArchitectFavorite: (p.is_architect_favorite !== undefined)
+                        ? Boolean(p.is_architect_favorite)
+                        : Boolean(prev.isArchitectFavorite),
+                    customNickColor: (p.custom_nick_color !== undefined)
+                        ? (p.custom_nick_color || '')
+                        : (prev.customNickColor || '')
+                }, p.name);
+                normalized.id = p.id;
+                usersRegistry[p.name] = normalized;
+            });
+            if (typeof ensureSystemAccounts === 'function') ensureSystemAccounts();
+            localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+        }
+    } catch (e) {}
+
+    // 2. Состояние города: посты, беседы, движения, предложения и т.д.
+    try {
+        const { data: stateRows, error: sErr } = await sbClient.from('app_state').select('*');
+        if (!sErr && Array.isArray(stateRows)) {
+            stateRows.forEach(function (row) {
+                if (!row || !row.key) return;
+                applyCloudStateRow(row.key, row.data);
+            });
+        }
+    } catch (e) {}
+}
+
+async function enterGuestView() {
+    if (isPublicGuestView) return;
+    isPublicGuestView = true;
+
+    // Никаких прав: даже если в localStorage остались следы прошлого входа — сбрасываем
+    currentUser = createGuestUser();
+    viewingUserName = currentUser.name;
+    localStorage.removeItem('rp_current_user');
+    localStorage.removeItem('rp_master_staff');
+    if (typeof ensureSystemAccounts === 'function') ensureSystemAccounts();
+
+    await loadPublicCloudData();
+
+    if (typeof activeChatId !== 'undefined' && typeof chats !== 'undefined' && Array.isArray(chats) && chats.length > 0) {
+        if (!chats.some(function (c) { return c && c.id === activeChatId; })) {
+            activeChatId = chats[0].id;
+        }
+    }
+
+    if (typeof updateTopAvatar === 'function') updateTopAvatar();
+    if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
+    if (typeof renderFactions === 'function') renderFactions();
+    if (typeof renderSuggestions === 'function') renderSuggestions();
+    if (typeof renderNotifications === 'function') renderNotifications();
+    if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+}
+
+// ---------- СТАРТОВАЯ ПРОВЕРКА СЕССИИ ----------
+// Окно входа скрыто по умолчанию и открывается кнопкой «🔐 Войти»
+if (document.getElementById('authScreen')) switchAuthMode('register');
+(async function checkInitialAuth() {
+    if (!sbClient) {
+        enterGuestView();
+        return;
+    }
     try {
         const res = await sbClient.auth.getSession();
         const session = res && res.data && res.data.session;
         if (session && session.user && session.user.id) {
             await initCloudSession(session.user.id);
+        } else {
+            await enterGuestView();
         }
     } catch (e) {
         console.error('checkInitialAuth:', e);
+        await enterGuestView();
     }
 })();

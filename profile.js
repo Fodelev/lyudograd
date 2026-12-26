@@ -202,7 +202,7 @@ function ensureSystemAccounts() {
 }
 ensureSystemAccounts();
 
-let currentUser = safeParse(localStorage.getItem('rp_current_user')) || usersRegistry['Фоделев'] || createGuestUser();
+let currentUser = safeParse(localStorage.getItem('rp_current_user')) || createGuestUser();
 currentUser = normalizeUser(currentUser, currentUser.name);
 
 let viewingUserName = currentUser.name;
@@ -223,7 +223,24 @@ function isStaff() {
     return Boolean(master && (master.role === 'dev' || master.role === 'admin'));
 }
 
+// Гость — тот, кто открыл сайт без входа в аккаунт
+function isGuestUser() {
+    return !currentUser || !currentUser.name || currentUser.name === 'Гость';
+}
+
+// Для действий, доступных только жителям: тост + открыть окно регистрации
+function requireAuthForAction(message) {
+    if (!isGuestUser()) return true;
+    toast(message || '🔐 Войдите или зарегистрируйтесь, чтобы взаимодействовать с городом.', 'warn');
+    if (typeof openAuthModal === 'function') openAuthModal('register');
+    return false;
+}
+
 function canUserWrite() {
+    if (isGuestUser()) {
+        requireAuthForAction('🔐 Войдите или зарегистрируйтесь, чтобы писать и публиковать.');
+        return false;
+    }
     const reg = usersRegistry[currentUser.name];
     const status = (reg && reg.status && reg.status !== 'active' ? reg.status : currentUser.status) || (reg && reg.status) || 'active';
     if (status === 'banned') {
@@ -319,6 +336,10 @@ document.addEventListener('keydown', function (e) {
     const nd = document.getElementById('notifDropdownMenu');
     if (nd) nd.classList.remove('open');
     if (typeof isNotifMenuOpen !== 'undefined') isNotifMenuOpen = false;
+    const authScr = document.getElementById('authScreen');
+    if (authScr && !authScr.classList.contains('hidden') && typeof closeAuthModal === 'function') {
+        closeAuthModal();
+    }
 });
 
 function toggleTopProfileMenu(event) {
@@ -557,13 +578,26 @@ function updateAdminTabVisibility() {
 function updateTopAvatar() {
     const avatarBox = document.getElementById('topProfileAvatar');
     const nameLabel = document.getElementById('topProfileName');
-    if (!avatarBox || !nameLabel) return;
+    const profileBar = document.getElementById('topProfileBar');
+    const loginBtn = document.getElementById('topLoginBtn');
+    const notifWrap = document.getElementById('notifWrapper');
+    const dropdown = document.getElementById('topProfileDropdown');
 
-    nameLabel.textContent = currentUser.name || 'Гражданин';
-    if (currentUser.avatar) {
-        avatarBox.innerHTML = '<img src="' + esc(currentUser.avatar) + '" alt="Аватар">';
-    } else {
-        avatarBox.textContent = (currentUser.name || '?').charAt(0).toUpperCase();
+    const guest = isGuestUser();
+
+    // Гостю вместо меню профиля — кнопка «Войти», колокольчик скрываем
+    if (loginBtn) loginBtn.style.display = guest ? 'inline-flex' : 'none';
+    if (profileBar) profileBar.style.display = guest ? 'none' : 'flex';
+    if (notifWrap) notifWrap.style.display = guest ? 'none' : '';
+    if (guest && dropdown) dropdown.classList.remove('open');
+
+    if (avatarBox && nameLabel && !guest) {
+        nameLabel.textContent = currentUser.name || 'Гражданин';
+        if (currentUser.avatar) {
+            avatarBox.innerHTML = '<img src="' + esc(currentUser.avatar) + '" alt="Аватар">';
+        } else {
+            avatarBox.textContent = (currentUser.name || '?').charAt(0).toUpperCase();
+        }
     }
     updateAdminTabVisibility();
 }
@@ -1069,7 +1103,9 @@ function renderProfile() {
     // ---- КНОПКИ ДЕЙСТВИЙ ----
     let buttonsHTML = '';
     if (isOwnProfile) {
-        buttonsHTML = '<button type="button" class="faction-edit-btn" onclick="toggleProfileEditor(true)">✏️ Редактировать</button>';
+        buttonsHTML = isGuestUser()
+            ? '<button type="button" class="publish-btn action-sm" onclick="openAuthModal(\'register\')">🔐 Войти в город</button>'
+            : '<button type="button" class="faction-edit-btn" onclick="toggleProfileEditor(true)">✏️ Редактировать</button>';
     } else {
         buttonsHTML += '<button type="button" class="publish-btn action-sm" onclick="openDirectMessageWith(\'' + attrStr(targetUser.name) + '\')">✉️ Написать лично</button>';
 
@@ -1430,6 +1466,7 @@ function toggleProfileEditor(show) {
     const editor = document.getElementById('profileEditor');
     if (!editor) return;
     if (show) {
+        if (!requireAuthForAction('🔐 Войдите, чтобы редактировать паспорт.')) return;
         document.getElementById('editNameInput').value = currentUser.name || '';
         document.getElementById('editUsernameInput').value = currentUser.username || '';
         document.getElementById('editBioInput').value = currentUser.bio || '';
@@ -1581,6 +1618,7 @@ function renameAuthorEverywhere(oldName, newName) {
 }
 
 function saveProfileChanges() {
+    if (!requireAuthForAction('🔐 Войдите, чтобы редактировать паспорт.')) return;
     const newName = document.getElementById('editNameInput').value.trim();
     const rawUsername = document.getElementById('editUsernameInput').value.trim().replace(/^@+/, '');
     const newBio = document.getElementById('editBioInput').value.trim();

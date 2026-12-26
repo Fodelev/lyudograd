@@ -97,6 +97,7 @@ function createSuggestion() {
 }
 
 function toggleSuggestionStar(id) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы поддерживать прошения.')) return;
     const item = suggestions.find(function (s) { return s && s.id === id; });
     if (!item) return;
     if (!item.stars || typeof item.stars !== 'object') item.stars = {};

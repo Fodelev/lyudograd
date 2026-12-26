@@ -143,6 +143,7 @@ function collectPollDataFromBuilder() {
 }
 
 function voteInPostPoll(postId, optionIndex) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы голосовать в опросах.')) return;
     const post = posts.find(function (p) { return p.id === postId; });
     if (!post || !post.poll || !Array.isArray(post.poll.options)) return;
     if (!post.poll.options[optionIndex]) return;
@@ -384,8 +385,10 @@ function renderPosts() {
             '<div id="comments-' + post.id + '" class="comments-section ' + isCommentsOpen + '">' +
                 commentsListHTML +
                 '<div class="comment-form">' +
-                    '<input type="text" id="commentInput-' + post.id + '" class="comment-input" placeholder="Написать комментарий..." maxlength="1000" onkeydown="if(event.key===\'Enter\') addComment(' + post.id + ')">' +
-                    '<button type="button" class="comment-send-btn" onclick="addComment(' + post.id + ')">Отправить</button>' +
+                    (isGuestUser()
+                        ? '<button type="button" class="comment-guest-btn" onclick="openAuthModal(\'register\')">🔐 Войдите, чтобы оставить комментарий</button>'
+                        : '<input type="text" id="commentInput-' + post.id + '" class="comment-input" placeholder="Написать комментарий..." maxlength="1000" onkeydown="if(event.key===\'Enter\') addComment(' + post.id + ')">' +
+                          '<button type="button" class="comment-send-btn" onclick="addComment(' + post.id + ')">Отправить</button>') +
                 '</div>' +
             '</div>';
         container.appendChild(postElement);
@@ -401,12 +404,14 @@ document.addEventListener('click', function () {
 
 function togglePostPicker(event, postId) {
     if (event) event.stopPropagation();
+    if (!requireAuthForAction('🔐 Войдите, чтобы ставить реакции.')) return;
     openPostReactionId = openPostReactionId === postId ? null : postId;
     renderPosts();
 }
 
 function togglePostReaction(event, postId, emoji) {
     if (event) event.stopPropagation();
+    if (!requireAuthForAction('🔐 Войдите, чтобы ставить реакции.')) return;
     const post = posts.find(function (p) { return p.id === postId; });
     if (!post) return;
     if (!post.userReactions) post.userReactions = {};

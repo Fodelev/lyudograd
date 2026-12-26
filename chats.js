@@ -257,7 +257,9 @@ function renderChats() {
                     '<p>Просмотр сообщений и участие доступны только одобренным участникам.</p>' +
                     (alreadyRequested
                         ? '<button type="button" class="faction-locked-btn" disabled style="margin-top:6px;">⏳ Заявка отправлена создателю</button>'
-                        : '<button type="button" class="publish-btn" style="margin-top:6px;" onclick="requestJoinChat(' + currentChat.id + ')">📩 Запросить вступление</button>') +
+                        : (isGuestUser()
+                            ? '<button type="button" class="publish-btn" style="margin-top:6px;" onclick="openAuthModal(\'register\')">🔐 Войдите, чтобы запросить вступление</button>'
+                            : '<button type="button" class="publish-btn" style="margin-top:6px;" onclick="requestJoinChat(' + currentChat.id + ')">📩 Запросить вступление</button>')) +
                 '</div>';
         }
         return;
@@ -269,7 +271,17 @@ function renderChats() {
         if (replyBar) { replyBar.style.display = 'none'; replyBar.innerHTML = ''; }
         if (joinBar) {
             joinBar.style.display = 'flex';
-            joinBar.innerHTML = '<button type="button" class="publish-btn" onclick="joinPublicChat(' + currentChat.id + ')">➕ Присоединиться к беседе</button>';
+            joinBar.innerHTML = isGuestUser()
+                ? '<button type="button" class="publish-btn" onclick="openAuthModal(\'register\')">🔐 Войдите, чтобы присоединиться к беседе</button>'
+                : '<button type="button" class="publish-btn" onclick="joinPublicChat(' + currentChat.id + ')">➕ Присоединиться к беседе</button>';
+        }
+    } else if (isGuestUser()) {
+        // Гость может ЧИТАТЬ системные беседы, но писать не может
+        if (inputBar) inputBar.style.display = 'none';
+        if (replyBar) { replyBar.style.display = 'none'; replyBar.innerHTML = ''; }
+        if (joinBar) {
+            joinBar.style.display = 'flex';
+            joinBar.innerHTML = '<button type="button" class="publish-btn" onclick="openAuthModal(\'register\')">🔐 Войдите, чтобы писать в беседу</button>';
         }
     } else {
         if (joinBar) { joinBar.style.display = 'none'; joinBar.innerHTML = ''; }
@@ -280,7 +292,7 @@ function renderChats() {
     if (pinnedBar) {
         if (currentChat.pinnedMsg) {
             pinnedBar.style.display = 'flex';
-            const canUnpin = memberNow || hasAdminRole();
+            const canUnpin = !isGuestUser() && (memberNow || hasAdminRole());
             pinnedBar.innerHTML =
                 '<div class="pinned-info">' +
                     '<div class="pinned-label">📌 Закреплённое сообщение (' + esc(currentChat.pinnedMsg.author || '') + ')</div>' +
@@ -345,7 +357,7 @@ function renderChats() {
             }
 
             let popupHTML = '';
-            if (isPopupOpen && memberNow) {
+            if (isPopupOpen && memberNow && !isGuestUser()) {
                 let pickerHTML = '';
                 if (showReactionPicker) {
                     pickerHTML = '<div class="reaction-picker">';
@@ -535,6 +547,7 @@ function joinPublicChat(chatId) {
 }
 
 function requestJoinChat(chatId) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы подавать заявки на вступление.')) return;
     const chat = chats.find(function (c) { return c.id === chatId; });
     if (!chat || !chat.isPrivate) return;
     if (!Array.isArray(chat.pendingRequests)) chat.pendingRequests = [];
@@ -566,7 +579,7 @@ function openChatMembersModal() {
 
     const isAuthor = chat.author === currentUser.name;
     const memberNow = isChatMember(chat);
-    if (!isAuthor && !memberNow && currentUser.role !== 'dev') return;
+    if (!isAuthor && !memberNow && currentUser.role !== 'dev' && !isGuestUser()) return;
 
     const modal = document.getElementById('chatMembersModal');
     const pendingSec = document.getElementById('chatPendingSection');
@@ -657,6 +670,7 @@ function openReactionBar(event) {
 }
 
 function toggleReaction(msgId, emoji) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы ставить реакции в беседах.')) return;
     const currentChat = chats.find(function (c) { return c.id === activeChatId; });
     if (!currentChat || !Array.isArray(currentChat.messages)) return;
     if (!isChatMember(currentChat)) return;
@@ -676,6 +690,7 @@ function toggleReaction(msgId, emoji) {
 }
 
 function startReply(msgId) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы отвечать на сообщения.')) return;
     const currentChat = chats.find(function (c) { return c.id === activeChatId; });
     if (!currentChat || !Array.isArray(currentChat.messages)) return;
     const msg = currentChat.messages.find(function (m) { return m.id === msgId; });
@@ -695,6 +710,7 @@ function cancelReply() {
 }
 
 function pinMessage(msgId) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы закреплять сообщения.')) return;
     const currentChat = chats.find(function (c) { return c.id === activeChatId; });
     if (!currentChat || !isChatMember(currentChat)) return;
     const msg = (currentChat.messages || []).find(function (m) { return m.id === msgId; });
@@ -707,6 +723,7 @@ function pinMessage(msgId) {
 }
 
 function unpinMessage() {
+    if (!requireAuthForAction('🔐 Войдите, чтобы управлять закреплёнными сообщениями.')) return;
     const currentChat = chats.find(function (c) { return c.id === activeChatId; });
     if (!currentChat) return;
     if (!isChatMember(currentChat) && !hasAdminRole()) return;
@@ -822,6 +839,7 @@ function saveAndRenderChats() {
 
 // ---------- ЛИЧНЫЕ СООБЩЕНИЯ ----------
 function openDirectMessageWith(targetName) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы писать личные сообщения.')) return;
     if (!targetName || targetName === currentUser.name) return;
     if (!usersRegistry[targetName]) {
         toast('Житель не найден.', 'error');

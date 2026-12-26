@@ -101,6 +101,7 @@ function renderAdminPanel() {
 
 // ---------- ЖАЛОБЫ ----------
 function openReportModal(postId) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы пожаловаться на публикацию.')) return;
     const post = posts.find(function (p) { return p && String(p.id) === String(postId); });
     if (!post) return;
 
@@ -124,6 +125,7 @@ function closeReportModal() {
 }
 
 function submitReport() {
+    if (!requireAuthForAction('🔐 Войдите, чтобы отправить жалобу.')) return;
     const postIdRaw = document.getElementById('reportTargetPostId').value;
     const reason = document.getElementById('reportReasonInput').value.trim();
 
