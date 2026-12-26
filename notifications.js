@@ -1,31 +1,49 @@
-let notifications = JSON.parse(localStorage.getItem('rp_notifications')) || [];
+/* =========================================================
+   ЛЮДОГРАД · УВЕДОМЛЕНИЯ
+   ========================================================= */
+
+let notifications = safeParse(localStorage.getItem('rp_notifications')) || [];
+if (!Array.isArray(notifications)) notifications = [];
+
 let isNotifMenuOpen = false;
 let lastKnownPostsSnapshot = null;
 
 function getMyNotifications() {
-    return notifications.filter(n => n.targetUser === currentUser.name);
+    if (!currentUser || !currentUser.name) return [];
+    return notifications.filter(function (n) { return n && n.targetUser === currentUser.name; });
+}
+
+function saveNotifications() {
+    localStorage.setItem('rp_notifications', JSON.stringify(notifications));
 }
 
 function toggleNotifMenu(event) {
-    event.stopPropagation();
+    if (event) event.stopPropagation();
+
     const menu = document.getElementById('notifDropdownMenu');
     const profMenu = document.getElementById('topProfileDropdown');
     if (profMenu) profMenu.classList.remove('open');
-
+    const godMenu = document.getElementById('godActionsDropdown');
+    if (godMenu) godMenu.classList.remove('open');
     if (!menu) return;
+
     isNotifMenuOpen = !isNotifMenuOpen;
     menu.classList.toggle('open', isNotifMenuOpen);
 
     if (isNotifMenuOpen) {
-        notifications.forEach(n => {
-            if (n.targetUser === currentUser.name) n.read = true;
+        let changed = false;
+        notifications.forEach(function (n) {
+            if (n && n.targetUser === currentUser.name && !n.read) {
+                n.read = true;
+                changed = true;
+            }
         });
-        saveNotifications();
+        if (changed) saveNotifications();
         renderNotifications();
     }
 }
 
-document.addEventListener('click', () => {
+document.addEventListener('click', function () {
     if (isNotifMenuOpen) {
         isNotifMenuOpen = false;
         const menu = document.getElementById('notifDropdownMenu');
@@ -35,9 +53,7 @@ document.addEventListener('click', () => {
 
 function addNotification(targetUser, actorName, actionText, targetTab) {
     if (!targetUser || !actorName || targetUser === actorName) return;
-
-    const now = new Date();
-    const timeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+    if (targetUser === 'Гость' || targetUser === 'Управа Людограда' || targetUser === 'Управа') return;
 
     notifications.unshift({
         id: Date.now() + Math.random(),
@@ -45,26 +61,25 @@ function addNotification(targetUser, actorName, actionText, targetTab) {
         actor: actorName,
         text: actionText,
         tab: targetTab || 'feed',
-        time: timeStr,
+        time: nowTime(),
         read: false
     });
 
-    if (notifications.length > 60) {
-        notifications = notifications.slice(0, 60);
-    }
+    if (notifications.length > 80) notifications.length = 80;
     saveNotifications();
     renderNotifications();
 }
+
 function removeSingleNotification(event, notifId) {
-    event.stopPropagation();
-    notifications = notifications.filter(n => n.id !== notifId);
+    if (event) event.stopPropagation();
+    notifications = notifications.filter(function (n) { return n.id !== notifId; });
     saveNotifications();
     renderNotifications();
 }
 
 function clearAllMyNotifications(event) {
-    event.stopPropagation();
-    notifications = notifications.filter(n => n.targetUser !== currentUser.name);
+    if (event) event.stopPropagation();
+    notifications = notifications.filter(function (n) { return n.targetUser !== currentUser.name; });
     saveNotifications();
     renderNotifications();
 }
@@ -74,12 +89,18 @@ function openNotificationTarget(notifId, tabName) {
     const menu = document.getElementById('notifDropdownMenu');
     if (menu) menu.classList.remove('open');
 
-    if (tabName === 'chats') {
-        const chatBtn = document.querySelectorAll('.sidebar .tab-btn')[1];
-        if (chatBtn) openTab('chats', chatBtn);
-    } else {
-        const feedBtn = document.querySelectorAll('.sidebar .tab-btn')[0];
-        if (feedBtn) openTab('feed', feedBtn);
+    const notif = notifications.find(function (n) { return n && n.id === notifId; });
+    const tab = tabName || (notif && notif.tab) || 'feed';
+
+    if (tab === 'profile' && notif && notif.actor && usersRegistry[notif.actor]) {
+        if (typeof openUserProfile === 'function') openUserProfile(notif.actor);
+        return;
+    }
+
+    if (typeof openTab === 'function') {
+        if (tab === 'chats') openTab('chats');
+        else if (tab === 'suggestions') openTab('suggestions');
+        else openTab('feed');
     }
 }
 
@@ -89,77 +110,79 @@ function renderNotifications() {
     if (!badge || !listEl) return;
 
     const myNotifs = getMyNotifications();
-    const unreadCount = myNotifs.filter(n => !n.read).length;
+    const unread = myNotifs.filter(function (n) { return !n.read; }).length;
 
-    if (unreadCount > 0) {
+    if (unread > 0) {
         badge.style.display = 'flex';
-        badge.textContent = unreadCount > 9 ? '9+' : unreadCount;
+        badge.textContent = unread > 9 ? '9+' : String(unread);
     } else {
         badge.style.display = 'none';
     }
 
     listEl.innerHTML = '';
     if (myNotifs.length === 0) {
-        listEl.innerHTML = '<div style="padding: 24px; text-align: center; color: #777; font-size: 13px;">Пока тихо — новых вестей нет</div>';
+        listEl.innerHTML = '<div class="notif-empty">Пока тихо — новых вестей нет</div>';
         return;
     }
 
-    myNotifs.forEach(n => {
+    myNotifs.forEach(function (n) {
         const row = document.createElement('div');
         row.className = 'notif-item-row';
-        row.onclick = () => openNotificationTarget(n.id, n.tab);
+        row.onclick = function () { openNotificationTarget(n.id, n.tab); };
         row.innerHTML =
             renderAvatarHTML(n.actor, true) +
             '<div class="notif-item-body">' +
-                '<div class="notif-item-text">' + renderNickHTML(n.actor) + ' ' + n.text + '</div>' +
-                '<div class="notif-item-time">' + n.time + '</div>' +
+                '<div class="notif-item-text">' + renderNickHTML(n.actor) + ' ' + esc(n.text || '') + '</div>' +
+                '<div class="notif-item-time">' + esc(n.time || '') + '</div>' +
             '</div>' +
-            '<button class="notif-close-btn" onclick="removeSingleNotification(event, ' + n.id + ')" title="Скрыть">✕</button>';
+            '<button type="button" class="notif-close-btn" onclick="removeSingleNotification(event, ' + n.id + ')" title="Скрыть">✕</button>';
         listEl.appendChild(row);
     });
 }
 
-// Сравнение постов при обновлении из облака для генерации уведомлений
+// Сравнение постов при обновлении из облака — генерация уведомлений
 function checkNewActivityForNotifications(newPosts) {
-    if (!Array.isArray(newPosts) || typeof currentUser === 'undefined') return;
+    if (!Array.isArray(newPosts) || typeof currentUser === 'undefined' || !currentUser) return;
 
     if (!lastKnownPostsSnapshot) {
         lastKnownPostsSnapshot = JSON.parse(JSON.stringify(newPosts));
         return;
     }
 
-    newPosts.forEach(newPost => {
-        const oldPost = lastKnownPostsSnapshot.find(p => p.id === newPost.id);
+    const snapshot = lastKnownPostsSnapshot;
+    newPosts.forEach(function (newPost) {
+        if (!newPost) return;
+        const oldPost = snapshot.find(function (p) { return p && p.id === newPost.id; });
         if (!oldPost) return;
 
-        // Проверяем новые комментарии на твоём посте
-        if (newPost.author === currentUser.name && Array.isArray(newPost.comments)) {
-            const oldCount = Array.isArray(oldPost.comments) ? oldPost.comments.length : 0;
-            if (newPost.comments.length > oldCount) {
-                const added = newPost.comments.slice(oldCount);
-                added.forEach(c => {
-                    addNotification(currentUser.name, c.author, 'прокомментировал(а) ваш пост', 'feed');
+        if (newPost.author === currentUser.name) {
+            if (Array.isArray(newPost.comments)) {
+                const oldCount = Array.isArray(oldPost.comments) ? oldPost.comments.length : 0;
+                if (newPost.comments.length > oldCount) {
+                    newPost.comments.slice(oldCount).forEach(function (c) {
+                        if (c && c.author !== currentUser.name) {
+                            addNotification(currentUser.name, c.author, 'прокомментировал(а) ваш пост', 'feed');
+                        }
+                    });
+                }
+            }
+            if (newPost.userReactions && typeof newPost.userReactions === 'object') {
+                const oldReacts = oldPost.userReactions || {};
+                Object.keys(newPost.userReactions).forEach(function (reactor) {
+                    const emoji = newPost.userReactions[reactor];
+                    if (emoji && oldReacts[reactor] !== emoji && reactor !== currentUser.name) {
+                        addNotification(currentUser.name, reactor, 'отреагировал(а) ' + emoji + ' на ваш пост', 'feed');
+                    }
                 });
             }
-        }
-
-        // Проверяем новые реакции на твоём посте
-        if (newPost.author === currentUser.name && newPost.userReactions) {
-            const oldReacts = oldPost.userReactions || {};
-            Object.keys(newPost.userReactions).forEach(reactor => {
-                const emoji = newPost.userReactions[reactor];
-                if (emoji && oldReacts[reactor] !== emoji) {
-                    addNotification(currentUser.name, reactor, 'отреагировал(а) ' + emoji + ' на ваш пост', 'feed');
-                }
-            });
         }
     });
 
     lastKnownPostsSnapshot = JSON.parse(JSON.stringify(newPosts));
 }
 
-function saveNotifications() {
-    localStorage.setItem('rp_notifications', JSON.stringify(notifications));
+if (typeof posts !== 'undefined' && Array.isArray(posts)) {
+    lastKnownPostsSnapshot = JSON.parse(JSON.stringify(posts));
 }
 
 renderNotifications();

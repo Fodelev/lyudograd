@@ -1,43 +1,69 @@
+/* =========================================================
+   ЛЮДОГРАД · ЛЕНТА, ПОСТЫ, ОПРОСЫ
+   ========================================================= */
+
+let posts = safeParse(localStorage.getItem('rp_posts')) || [];
+if (!Array.isArray(posts)) posts = [];
+
 let openCommentBoxes = {};
 let openPostReactionId = null;
 
 const postReactionsList = ['❤️', '🔥', '😂', '👍', '👎', '💀'];
 
-document.addEventListener('click', () => {
-    if (openPostReactionId !== null) {
-        openPostReactionId = null;
-        renderPosts();
-    }
-});
-
-function openTab(tabName, clickedButton) {
-    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.getElementById(tabName).classList.add('active');
-    if (clickedButton) clickedButton.classList.add('active');
+function savePosts() {
+    localStorage.setItem('rp_posts', JSON.stringify(posts));
+    renderPosts();
 }
 
+// ---------- НАВИГАЦИЯ ----------
+function openTab(tabName, clickedButton) {
+    const page = document.getElementById(tabName);
+    if (!page) return;
+
+    document.querySelectorAll('.page').forEach(function (p) { p.classList.remove('active'); });
+    document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+
+    page.classList.add('active');
+    const btn = clickedButton || document.querySelector('.sidebar .tab-btn[data-tab="' + tabName + '"]');
+    if (btn) btn.classList.add('active');
+
+    if (tabName === 'adminPanel' && typeof renderAdminPanel === 'function') renderAdminPanel();
+    if (tabName === 'suggestions' && typeof renderSuggestions === 'function') renderSuggestions();
+    if (tabName === 'chats' && typeof renderChats === 'function') renderChats();
+    if (tabName === 'factions' && typeof renderFactions === 'function') renderFactions();
+    if (tabName === 'feed' && typeof renderOnlineWidget === 'function') renderOnlineWidget();
+
+    const main = document.querySelector('.main-content');
+    if (main) main.scrollTop = 0;
+}
+
+// ---------- СОЗДАНИЕ ПОСТА ----------
 function toggleCreator(show) {
     if (show && !canUserWrite()) return;
     const creator = document.getElementById('postCreator');
     const openBtn = document.getElementById('openCreatorBtn');
+    if (!creator) return;
     if (show) {
         creator.classList.add('open');
-        openBtn.style.display = 'none';
-        document.getElementById('postTextInput').focus();
+        if (openBtn) openBtn.style.display = 'none';
+        const ta = document.getElementById('postTextInput');
+        if (ta) ta.focus();
     } else {
         creator.classList.remove('open');
-        openBtn.style.display = 'block';
+        if (openBtn) openBtn.style.display = 'block';
     }
 }
 
-let posts = JSON.parse(localStorage.getItem('rp_posts')) || [];
-
 function getUserFaction(username) {
-    const savedFactions = JSON.parse(localStorage.getItem('rp_factions')) || [];
-    return savedFactions.find(f => f.members && f.members.includes(username)) || null;
+    const list = (typeof factions !== 'undefined' && Array.isArray(factions))
+        ? factions
+        : (safeParse(localStorage.getItem('rp_factions')) || []);
+    return list.find(function (f) {
+        return f && Array.isArray(f.members) && f.members.includes(username);
+    }) || null;
 }
-// --- МОДУЛЬ ОПРОСОВ В ПОСТАХ ---
+
+// ---------- КОНСТРУКТОР ОПРОСА ----------
 let isPollBuilderActive = false;
 
 function togglePollBuilder(forceState) {
@@ -55,8 +81,10 @@ function togglePollBuilder(forceState) {
         addPollOptionInput();
     }
     if (!isPollBuilderActive) {
-        if (document.getElementById('pollQuestionInput')) document.getElementById('pollQuestionInput').value = '';
-        if (document.getElementById('pollAnonymousCheckbox')) document.getElementById('pollAnonymousCheckbox').checked = false;
+        const q = document.getElementById('pollQuestionInput');
+        const anon = document.getElementById('pollAnonymousCheckbox');
+        if (q) q.value = '';
+        if (anon) anon.checked = false;
         if (list) list.innerHTML = '';
     }
 }
@@ -66,17 +94,19 @@ function addPollOptionInput() {
     if (!list) return;
     const count = list.children.length;
     if (count >= 10) {
-        alert('Максимум 10 вариантов ответа!');
+        toast('Максимум 10 вариантов ответа.', 'warn');
         return;
     }
 
     const row = document.createElement('div');
     row.className = 'poll-option-input-row';
     row.innerHTML =
-        '<input type="text" class="poll-opt-field" placeholder="Вариант ' + (count + 1) + '">' +
+        '<input type="text" class="poll-opt-field" placeholder="Вариант ' + (count + 1) + '" maxlength="100">' +
         (count >= 2 ? '<button type="button" class="close-creator-btn" onclick="this.parentElement.remove(); updatePollOptionPlaceholders();" title="Удалить">✕</button>' : '');
     list.appendChild(row);
     updatePollOptionPlaceholders();
+    const last = row.querySelector('input');
+    if (last) last.focus();
 }
 
 function updatePollOptionPlaceholders() {
@@ -84,9 +114,7 @@ function updatePollOptionPlaceholders() {
     const addBtn = document.getElementById('addPollOptionBtn');
     if (!list) return;
     const fields = list.querySelectorAll('.poll-opt-field');
-    fields.forEach((inp, idx) => {
-        inp.placeholder = 'Вариант ' + (idx + 1);
-    });
+    fields.forEach(function (inp, idx) { inp.placeholder = 'Вариант ' + (idx + 1); });
     if (addBtn) addBtn.style.display = fields.length >= 10 ? 'none' : 'inline-block';
 }
 
@@ -97,15 +125,13 @@ function collectPollDataFromBuilder() {
     const fields = document.querySelectorAll('#pollOptionsInputs .poll-opt-field');
 
     const options = [];
-    fields.forEach((f, idx) => {
+    fields.forEach(function (f, idx) {
         const val = f.value.trim();
-        if (val) {
-            options.push({ id: idx + 1, text: val, voters: [] });
-        }
+        if (val) options.push({ id: idx + 1, text: val, voters: [] });
     });
 
     if (options.length < 2) {
-        alert('Для опроса нужно заполнить минимум 2 варианта ответа!');
+        toast('Для опроса нужно заполнить минимум 2 варианта ответа.', 'error');
         return 'INVALID';
     }
 
@@ -117,60 +143,60 @@ function collectPollDataFromBuilder() {
 }
 
 function voteInPostPoll(postId, optionIndex) {
-    const post = posts.find(p => p.id === postId);
+    const post = posts.find(function (p) { return p.id === postId; });
     if (!post || !post.poll || !Array.isArray(post.poll.options)) return;
+    if (!post.poll.options[optionIndex]) return;
 
     const userName = currentUser.name;
     let previousIndex = -1;
 
-    post.poll.options.forEach((opt, idx) => {
+    post.poll.options.forEach(function (opt, idx) {
         if (!Array.isArray(opt.voters)) opt.voters = [];
         if (opt.voters.includes(userName)) {
             previousIndex = idx;
-            opt.voters = opt.voters.filter(v => v !== userName);
+            opt.voters = opt.voters.filter(function (v) { return v !== userName; });
         }
     });
 
-    if (previousIndex !== optionIndex && post.poll.options[optionIndex]) {
+    if (previousIndex !== optionIndex) {
         post.poll.options[optionIndex].voters.push(userName);
     }
 
-    localStorage.setItem('rp_posts', JSON.stringify(posts));
-    renderPosts();
+    savePosts();
 }
 
 function openPollVotersModal(postId) {
-    const post = posts.find(p => p.id === postId);
+    const post = posts.find(function (p) { return p.id === postId; });
     if (!post || !post.poll || post.poll.isAnonymous) return;
 
     const modal = document.getElementById('pollVotersModal');
     const titleEl = document.getElementById('pollVotersModalTitle');
     const listEl = document.getElementById('pollVotersList');
+    if (!modal || !listEl) return;
 
     titleEl.textContent = '👥 ' + (post.poll.question || 'Результаты голосования');
     listEl.innerHTML = '';
 
-    post.poll.options.forEach(opt => {
+    post.poll.options.forEach(function (opt) {
         const voters = Array.isArray(opt.voters) ? opt.voters : [];
         const section = document.createElement('div');
         section.style.marginBottom = '14px';
 
         let votersHTML = '';
         if (voters.length === 0) {
-            votersHTML = '<div style="font-size: 12px; color: #666; padding: 4px 0;">Пока никто не выбрал этот вариант</div>';
+            votersHTML = '<div style="font-size:12px;color:#666;padding:4px 0;">Пока никто не выбрал этот вариант</div>';
         } else {
-            votersHTML = voters.map(vName =>
-                '<div class="member-list-item" style="padding: 6px 0;">' +
+            votersHTML = voters.map(function (vName) {
+                return '<div class="member-list-item" style="padding:6px 10px;">' +
                     '<div class="comment-author-wrap">' + renderAvatarHTML(vName, true) + ' ' + renderNickHTML(vName) + '</div>' +
-                '</div>'
-            ).join('');
+                    '</div>';
+            }).join('');
         }
 
         section.innerHTML =
-            '<div style="font-size: 13px; font-weight: bold; color: #93c5fd; padding-bottom: 6px; border-bottom: 1px solid #2b2f3a; margin-bottom: 6px;">' +
-                opt.text + ' (' + voters.length + ')' +
-            '</div>' +
-            votersHTML;
+            '<div style="font-size:13px;font-weight:700;color:#93c5fd;padding-bottom:6px;border-bottom:1px solid #2b2f3a;margin-bottom:6px;word-break:break-word;">' +
+                esc(opt.text) + ' (' + voters.length + ')' +
+            '</div>' + votersHTML;
         listEl.appendChild(section);
     });
 
@@ -178,17 +204,18 @@ function openPollVotersModal(postId) {
 }
 
 function closePollVotersModal() {
-    document.getElementById('pollVotersModal').classList.remove('open');
+    const m = document.getElementById('pollVotersModal');
+    if (m) m.classList.remove('open');
 }
 
 function renderPostPollHTML(post) {
-    if (!post.poll || !Array.isArray(post.poll.options)) return '';
+    if (!post.poll || !Array.isArray(post.poll.options) || post.poll.options.length === 0) return '';
 
     const userName = currentUser.name;
     let totalVotes = 0;
     let myOptionIndex = -1;
 
-    post.poll.options.forEach((opt, idx) => {
+    post.poll.options.forEach(function (opt, idx) {
         const voters = Array.isArray(opt.voters) ? opt.voters : [];
         totalVotes += voters.length;
         if (voters.includes(userName)) myOptionIndex = idx;
@@ -196,108 +223,120 @@ function renderPostPollHTML(post) {
 
     const showResults = myOptionIndex !== -1 || post.author === userName;
 
-    const optionsHTML = post.poll.options.map((opt, idx) => {
+    const optionsHTML = post.poll.options.map(function (opt, idx) {
         const count = Array.isArray(opt.voters) ? opt.voters.length : 0;
         const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
         const isSelected = idx === myOptionIndex;
 
         if (!showResults) {
             return '<button type="button" class="poll-choice-btn" onclick="voteInPostPoll(' + post.id + ', ' + idx + ')">' +
-                '<span>' + opt.text + '</span>' +
-            '</button>';
+                '<div class="poll-choice-content"><span>' + esc(opt.text) + '</span></div>' +
+                '</button>';
         }
 
-        return '<button type="button" class="poll-choice-btn voted' + (isSelected ? ' my-choice' : '') + '" onclick="voteInPostPoll(' + post.id + ', ' + idx + ')" title="Нажмите, чтобы проголосовать, переголосовать или снять голос">' +
-            '<div class="poll-fill-bar" style="width: ' + pct + '%;"></div>' +
+        return '<button type="button" class="poll-choice-btn voted' + (isSelected ? ' my-choice' : '') + '" onclick="voteInPostPoll(' + post.id + ', ' + idx + ')" title="Нажми, чтобы проголосовать, переголосовать или снять голос">' +
+            '<div class="poll-fill-bar" style="width:' + pct + '%;"></div>' +
             '<div class="poll-choice-content">' +
-                '<span>' + (isSelected ? '✓ ' : '') + opt.text + '</span>' +
+                '<span>' + (isSelected ? '✓ ' : '') + esc(opt.text) + '</span>' +
                 '<span class="poll-pct-label">' + pct + '% (' + count + ')</span>' +
             '</div>' +
-        '</button>';
+            '</button>';
     }).join('');
 
     let footerRightHTML = '';
     if (post.poll.isAnonymous) {
-        footerRightHTML = '<span style="color: #888;">🕵️ Анонимный опрос</span>';
+        footerRightHTML = '<span>🕵️ Анонимный опрос</span>';
     } else if (showResults && totalVotes > 0) {
-        footerRightHTML = '<span style="color: #93c5fd; cursor: pointer; text-decoration: underline;" onclick="openPollVotersModal(' + post.id + ')">👥 Кто проголосовал</span>';
+        footerRightHTML = '<span class="poll-link" onclick="openPollVotersModal(' + post.id + ')">👥 Кто проголосовал</span>';
     } else {
-        footerRightHTML = '<span style="color: #777;">Проголосуйте, чтобы увидеть итоги</span>';
+        footerRightHTML = '<span>Проголосуйте, чтобы увидеть итоги</span>';
     }
 
     return '<div class="post-poll-box">' +
-        (post.poll.question ? '<div class="post-poll-question">📊 ' + post.poll.question + '</div>' : '') +
+        (post.poll.question ? '<div class="post-poll-question">📊 ' + esc(post.poll.question) + '</div>' : '') +
         '<div class="post-poll-options">' + optionsHTML + '</div>' +
         '<div class="post-poll-footer">' +
             '<span>Всего голосов: ' + totalVotes + '</span>' +
             footerRightHTML +
         '</div>' +
-    '</div>';
+        '</div>';
 }
 
+// ---------- ОТРИСОВКА ЛЕНТЫ ----------
 function formatLocalPostTime(postObj) {
     const ts = postObj && (postObj.createdAt || (typeof postObj.id === 'number' && postObj.id > 1700000000000 ? postObj.id : null));
     if (ts) {
         const d = new Date(ts);
-        return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+        if (!isNaN(d.getTime())) return nowTime(d);
     }
     return (postObj && postObj.time) ? postObj.time : '';
 }
 
 function renderPosts() {
-        const upravaWrap = document.getElementById('postAsUpravaWrapper');
-    if (upravaWrap) upravaWrap.style.display = (currentUser.role === 'dev') ? 'inline-flex' : 'none';
-    
+    const upravaWrap = document.getElementById('postAsUpravaWrapper');
+    if (upravaWrap) upravaWrap.style.display = isDev() ? 'inline-flex' : 'none';
+
     const banner = document.getElementById('welcomeBanner');
     if (banner) {
-        banner.style.display = !(currentUser.hasPosted || posts.some(p => p.author === currentUser.name)) ? 'block' : 'none';
-
+        const hasPosts = posts.some(function (p) { return p && p.author === currentUser.name; });
+        banner.style.display = !(currentUser.hasPosted || hasPosts) ? 'block' : 'none';
     }
 
     const container = document.getElementById('postsContainer');
+    if (!container) return;
     container.innerHTML = '';
 
-    posts.forEach(post => {
-        if (!post.comments) post.comments = [];
-        if (!post.userReactions) {
+    if (posts.length === 0) {
+        container.innerHTML = '<div class="empty-feed">На площади пока тихо. Напиши первый пост — и город оживёт!</div>';
+        return;
+    }
+
+    posts.forEach(function (post) {
+        if (!post) return;
+        if (!Array.isArray(post.comments)) post.comments = [];
+        if (!post.userReactions || typeof post.userReactions !== 'object') {
             post.userReactions = {};
             if (post.liked) post.userReactions[currentUser.name] = '❤️';
         }
 
-        const userFaction = getUserFaction(post.author);
+        const userFaction = post.isOfficial ? null : getUserFaction(post.author);
         let factionHTML = '';
         if (userFaction) {
-            factionHTML = '<span class="faction-badge" style="color: ' + userFaction.color + '; border: 1px solid ' + userFaction.color + '; background-color: ' + userFaction.color + '1a;">' + userFaction.name + '</span>';
+            const color = /^#[0-9a-fA-F]{3,8}$/.test(userFaction.color || '') ? userFaction.color : '#5b7cfa';
+            factionHTML = '<span class="faction-badge" style="color:' + color + '; border:1px solid ' + color + '; background-color:' + color + '1a;">' + esc(userFaction.name) + '</span>';
         } else if (post.faction) {
-            factionHTML = '<span class="faction-badge">' + post.faction + '</span>';
+            factionHTML = '<span class="faction-badge">' + esc(post.faction) + '</span>';
         }
 
         const isCommentsOpen = openCommentBoxes[post.id] ? 'open' : '';
 
         const counts = {};
-        Object.values(post.userReactions).forEach(em => {
+        Object.values(post.userReactions).forEach(function (em) {
             if (em) counts[em] = (counts[em] || 0) + 1;
         });
 
         let pillsHTML = '';
-        Object.keys(counts).forEach(emoji => {
+        Object.keys(counts).forEach(function (emoji) {
             const isMine = post.userReactions[currentUser.name] === emoji;
-            pillsHTML += '<button class="reaction-pill' + (isMine ? ' my-reaction' : '') + '" onclick="togglePostReaction(event, ' + post.id + ', \'' + emoji + '\')">' + emoji + ' ' + counts[emoji] + '</button>';
+            pillsHTML += '<button type="button" class="reaction-pill' + (isMine ? ' my-reaction' : '') +
+                '" onclick="togglePostReaction(event, ' + post.id + ', \'' + attrStr(emoji) + '\')">' + esc(emoji) + ' ' + counts[emoji] + '</button>';
         });
 
         let pickerHTML = '';
         if (openPostReactionId === post.id) {
             pickerHTML = '<div class="post-reaction-picker" onclick="event.stopPropagation()">';
-            postReactionsList.forEach(emoji => {
-                pickerHTML += '<button class="emoji-choice-btn" onclick="togglePostReaction(event, ' + post.id + ', \'' + emoji + '\')">' + emoji + '</button>';
+            postReactionsList.forEach(function (emoji) {
+                pickerHTML += '<button type="button" class="emoji-choice-btn" onclick="togglePostReaction(event, ' + post.id + ', \'' + attrStr(emoji) + '\')">' + emoji + '</button>';
             });
             pickerHTML += '</div>';
         }
+
         let commentsListHTML = '';
-        post.comments.forEach(c => {
-            const canDeleteComment = c.author === currentUser.name || isStaff();
+        post.comments.forEach(function (c) {
+            if (!c) return;
+            const canDeleteComment = c.author === currentUser.name || hasAdminRole();
             const delCommentBtn = canDeleteComment
-                ? '<button class="delete-comment-btn" onclick="deleteComment(' + post.id + ', ' + c.id + ')" title="Удалить комментарий">✕</button>'
+                ? '<button type="button" class="delete-comment-btn" onclick="deleteComment(' + post.id + ', ' + c.id + ')" title="Удалить комментарий">✕</button>'
                 : '';
 
             commentsListHTML +=
@@ -305,105 +344,120 @@ function renderPosts() {
                     '<div class="comment-header">' +
                         '<span class="comment-author comment-author-wrap">' + renderAvatarHTML(c.author, true) + renderNickHTML(c.author) + '</span>' +
                         '<div class="comment-meta">' +
-                            '<span>' + c.time + '</span>' +
+                            '<span>' + esc(c.time || '') + '</span>' +
                             delCommentBtn +
                         '</div>' +
                     '</div>' +
-                    '<div class="comment-text">' + c.text + '</div>' +
+                    '<div class="comment-text">' + esc(c.text) + '</div>' +
                 '</div>';
         });
 
-        const canDeletePost = post.author === currentUser.name || isStaff();
+        const canDeletePost = post.author === currentUser.name || hasAdminRole();
         const rightActionBtn = canDeletePost
-            ? '<button class="action-btn delete-btn" onclick="deletePost(' + post.id + ')">Удалить</button>'
-             : '<button class="action-btn report-post-btn" onclick="openReportModal(' + post.id + ')">Жалоба</button>';
+            ? '<button type="button" class="action-btn delete-btn" onclick="deletePost(' + post.id + ')">Удалить</button>'
+            : '<button type="button" class="action-btn report-post-btn" onclick="openReportModal(' + post.id + ')">Жалоба</button>';
 
         const postElement = document.createElement('div');
         postElement.className = 'post-card';
         postElement.innerHTML =
             '<div class="post-header">' +
                 '<div class="author-info">' +
-                    renderAvatarHTML(post.author, false) + '<span class="author-name">' + renderNickHTML(post.author) + '</span>' +
+                    renderAvatarHTML(post.author, false) +
+                    '<span class="author-name">' + renderNickHTML(post.author) + '</span>' +
                     factionHTML +
                 '</div>' +
-            '<span class="post-time">' + formatLocalPostTime(post) + '</span>' +
+                '<span class="post-time">' + esc(formatLocalPostTime(post)) + '</span>' +
             '</div>' +
-            '<div class="post-text">' + post.text + '</div>' +
+            (post.text ? '<div class="post-text">' + esc(post.text) + '</div>' : '') +
             renderPostPollHTML(post) +
-
             '<div class="post-footer">' +
                 '<div class="footer-left">' +
                     '<div class="post-reaction-wrap">' +
                         pickerHTML +
-                        '<button class="post-add-reaction-btn" onclick="togglePostPicker(event, ' + post.id + ')" title="Добавить реакцию">+</button>' +
+                        '<button type="button" class="post-add-reaction-btn" onclick="togglePostPicker(event, ' + post.id + ')" title="Добавить реакцию">+</button>' +
                         pillsHTML +
                     '</div>' +
-                    '<button class="comment-toggle-btn" onclick="toggleComments(' + post.id + ')">💬 Комментарии (' + post.comments.length + ')</button>' +
+                    '<button type="button" class="comment-toggle-btn" onclick="toggleComments(' + post.id + ')">💬 Комментарии (' + post.comments.length + ')</button>' +
                 '</div>' +
                 rightActionBtn +
             '</div>' +
             '<div id="comments-' + post.id + '" class="comments-section ' + isCommentsOpen + '">' +
                 commentsListHTML +
                 '<div class="comment-form">' +
-                    '<input type="text" id="commentInput-' + post.id + '" class="comment-input" placeholder="Написать комментарий..." onkeydown="if(event.key===\'Enter\') addComment(' + post.id + ')">' +
-                    '<button class="comment-send-btn" onclick="addComment(' + post.id + ')">Отправить</button>' +
+                    '<input type="text" id="commentInput-' + post.id + '" class="comment-input" placeholder="Написать комментарий..." maxlength="1000" onkeydown="if(event.key===\'Enter\') addComment(' + post.id + ')">' +
+                    '<button type="button" class="comment-send-btn" onclick="addComment(' + post.id + ')">Отправить</button>' +
                 '</div>' +
             '</div>';
         container.appendChild(postElement);
     });
 }
 
+document.addEventListener('click', function () {
+    if (openPostReactionId !== null) {
+        openPostReactionId = null;
+        renderPosts();
+    }
+});
+
 function togglePostPicker(event, postId) {
-    event.stopPropagation();
+    if (event) event.stopPropagation();
     openPostReactionId = openPostReactionId === postId ? null : postId;
     renderPosts();
 }
 
 function togglePostReaction(event, postId, emoji) {
-    event.stopPropagation();
-    const post = posts.find(p => p.id === postId);
-    if (post) {
-        if (!post.userReactions) post.userReactions = {};
-        if (post.userReactions[currentUser.name] === emoji) {
-            delete post.userReactions[currentUser.name];
-        } else {
-            post.userReactions[currentUser.name] = emoji;
-        }
-        openPostReactionId = null;
-        saveAndRender();
+    if (event) event.stopPropagation();
+    const post = posts.find(function (p) { return p.id === postId; });
+    if (!post) return;
+    if (!post.userReactions) post.userReactions = {};
+    if (post.userReactions[currentUser.name] === emoji) {
+        delete post.userReactions[currentUser.name];
+    } else {
+        post.userReactions[currentUser.name] = emoji;
     }
+    openPostReactionId = null;
+    savePosts();
 }
 
 function createPost() {
     if (!canUserWrite()) return;
     const textInput = document.getElementById('postTextInput');
     const text = textInput.value.trim();
-        const pollData = collectPollDataFromBuilder();
-        const upravaCheck = document.getElementById('postAsUpravaCheckbox');
-        const isUpravaPost = (currentUser.role === 'dev') && upravaCheck && upravaCheck.checked;
-        const postAuthorName = isUpravaPost ? 'Управа Людограда' : currentUser.name;
+    const pollData = collectPollDataFromBuilder();
 
     if (pollData === 'INVALID') return;
-    if (!text) {
-        alert('Напиши хоть что-нибудь в тексте поста!');
+    if (!text && !pollData) {
+        toast('Напиши хоть что-нибудь в тексте поста!', 'error');
         return;
     }
-    const now = new Date();
-    const timeString = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+
+    const upravaCheck = document.getElementById('postAsUpravaCheckbox');
+    const isUpravaPost = isDev() && upravaCheck && upravaCheck.checked;
+    const postAuthorName = isUpravaPost ? 'Управа Людограда' : currentUser.name;
+    const finalText = text || (pollData && pollData.question ? '📊 ' + pollData.question : '📊 Опрос');
+
     posts.unshift({
         id: Date.now(),
         author: postAuthorName,
         isOfficial: isUpravaPost,
-        faction: "",
-        text: text,
-        time: timeString,
+        faction: '',
+        text: finalText,
+        time: nowTime(),
+        createdAt: Date.now(),
         poll: pollData,
         userReactions: {},
         comments: []
     });
+
     currentUser.hasPosted = true;
+    const regUser = usersRegistry[currentUser.name] || normalizeUser(currentUser, currentUser.name);
+    regUser.hasPosted = true;
+    usersRegistry[currentUser.name] = regUser;
     localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
-    saveAndRender();
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+    if (regUser.id && typeof pushProfileToCloud === 'function') pushProfileToCloud(regUser);
+
+    savePosts();
     textInput.value = '';
     togglePollBuilder(false);
     if (upravaCheck) upravaCheck.checked = false;
@@ -414,9 +468,10 @@ function toggleComments(postId) {
     openCommentBoxes[postId] = !openCommentBoxes[postId];
     const section = document.getElementById('comments-' + postId);
     if (section) {
-        section.classList.toggle('open');
+        section.classList.toggle('open', Boolean(openCommentBoxes[postId]));
         if (openCommentBoxes[postId]) {
-            document.getElementById('commentInput-' + postId).focus();
+            const input = document.getElementById('commentInput-' + postId);
+            if (input) input.focus();
         }
     }
 }
@@ -424,63 +479,55 @@ function toggleComments(postId) {
 function addComment(postId) {
     if (!canUserWrite()) return;
     const input = document.getElementById('commentInput-' + postId);
+    if (!input) return;
     const text = input.value.trim();
-     const pollData = collectPollDataFromBuilder();
-    const upravaCheck = document.getElementById('postAsUpravaCheckbox');
-    const isUpravaPost = (currentUser.role === 'dev') && upravaCheck && upravaCheck.checked;
-    const postAuthorName = isUpravaPost ? 'Управа Людограда' : currentUser.name;
+    if (!text) return;
 
-    if (pollData === 'INVALID') return;
-    if (!text && !pollData) return;
+    const post = posts.find(function (p) { return p.id === postId; });
+    if (!post) return;
+    if (!Array.isArray(post.comments)) post.comments = [];
 
+    post.comments.push({
+        id: Date.now(),
+        author: currentUser.name,
+        text: text,
+        time: nowTime(),
+        createdAt: Date.now()
+    });
 
-    const post = posts.find(p => p.id === postId);
-    if (post) {
-        if (!post.comments) post.comments = [];
-        const now = new Date();
-        const timeString = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+    openCommentBoxes[postId] = true;
+    savePosts();
 
-        post.comments.push({
-            id: Date.now(),
-            author: currentUser.name,
-            text: text,
-            time: timeString
-        });
-
-        openCommentBoxes[postId] = true;
-        saveAndRender();
-    }
+    const newInput = document.getElementById('commentInput-' + postId);
+    if (newInput) newInput.focus();
 }
 
 function deleteComment(postId, commentId) {
-    const post = posts.find(p => p.id === postId);
-    if (post && post.comments) {
-        const comment = post.comments.find(c => c.id === commentId);
-        if (!comment || (comment.author !== currentUser.name && !isStaff())) return;
-        post.comments = post.comments.filter(c => c.id !== commentId);
-        saveAndRender();
-    }
+    const post = posts.find(function (p) { return p.id === postId; });
+    if (!post || !Array.isArray(post.comments)) return;
+    const comment = post.comments.find(function (c) { return c.id === commentId; });
+    if (!comment) return;
+    if (comment.author !== currentUser.name && !hasAdminRole()) return;
+    post.comments = post.comments.filter(function (c) { return c.id !== commentId; });
+    savePosts();
 }
 
 function deletePost(id) {
-    const post = posts.find(p => p.id === id);
-    if (!post || (post.author !== currentUser.name && !isStaff())) return;
+    const post = posts.find(function (p) { return p.id === id; });
+    if (!post) return;
+    if (post.author !== currentUser.name && !hasAdminRole()) return;
+    if (!confirm('Удалить эту публикацию?')) return;
+
     if (post.author !== currentUser.name && typeof addAdminLog === 'function') {
-        addAdminLog('🗑️ Удаление поста с площади', '#f87171', 'Модератор <strong>' + currentUser.name + '</strong> удалил публикацию жителя <strong>' + post.author + '</strong>.', post.text);
+        addAdminLog('🗑️ Удаление поста с площади', '#f87171',
+            'Модератор <strong>' + esc(currentUser.name) + '</strong> удалил публикацию жителя <strong>' + esc(post.author) + '</strong>.',
+            post.text);
     }
-    posts = posts.filter(p => p.id !== id);
-    saveAndRender();
-    function saveAndRender() {
-    localStorage.setItem('rp_posts', JSON.stringify(posts));
-    if (typeof pushStateToCloud === 'function') pushStateToCloud('posts', posts);
-    renderPosts();
-}
 
-}
-
-function saveAndRender() {
-    localStorage.setItem('rp_posts', JSON.stringify(posts));
-    renderPosts();
+    posts = posts.filter(function (p) { return p.id !== id; });
+    delete openCommentBoxes[id];
+    if (openPostReactionId === id) openPostReactionId = null;
+    savePosts();
 }
 
 renderPosts();
