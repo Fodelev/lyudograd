@@ -166,6 +166,21 @@ function applyCloudStateRow(key, data, force) {
         return;
     }
     if (key === 'court' && data && typeof data === 'object' && !Array.isArray(data)) {
+        if (key === 'court' && data && typeof data === 'object' && !Array.isArray(data)) {
+        if (!force && statePushInFlight['court']) return;
+        if (typeof courtState !== 'undefined' && JSON.stringify(courtState) !== JSON.stringify(data)) {
+            const keepActiveId = courtState.activeCaseId;
+            courtState = Object.assign({ judgeName: '', claims: [], cases: [], activeCaseId: keepActiveId, activeSeats: {}, bubbles: {} }, data);
+            if (keepActiveId && courtState.cases.some(function (c) { return c && c.id === keepActiveId; })) {
+                courtState.activeCaseId = keepActiveId;
+            }
+            writeLocalState('rp_court', courtState);
+            const cp = document.getElementById('court');
+            if (cp && cp.classList.contains('active') && typeof renderCourtPage === 'function') renderCourtPage();
+        }
+        return;
+    }
+
         if (typeof courtState !== 'undefined' && JSON.stringify(courtState) !== JSON.stringify(data)) {
             const keepActiveId = courtState.activeCaseId;
             courtState = Object.assign({ judgeName: '', claims: [], cases: [], activeCaseId: keepActiveId, activeSeats: {}, bubbles: {} }, data);
