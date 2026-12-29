@@ -1840,3 +1840,118 @@ setInterval(function () {
         renderProfile();
     }
 }, 30000);
+// --- МОДУЛЬ ПОЛИТИКИ И ПРАВИЛ ГОРОДА ---
+const DEFAULT_CITY_POLICY = 
+`1. Общие положения
+Людоград — закрытый развлекательный ролевой проект. Регистрируясь и находясь на территории города, вы принимаете настоящие правила.
+
+2. Запрещённый контент
+На Площади, в беседах, паспортах и движениях строго запрещено публиковать материалы, нарушающие законодательство РФ (экстремизм, запрещённые вещества, призывы к насилию, спам, шок-контент и чужие личные данные).
+
+3. Конфиденциальность
+Проект собирает минимально необходимые данные для работы игрового профиля (email для входа, выбранный никнейм, аватар и игровую активность). Данные не передаются третьим лицам.
+
+4. Права Управы и Архитектора
+Администрация оставляет за собой право удалять любые публикации, ограничивать доступ (выдавать страйки/баны) и редактировать элементы города без объяснения причин.`;
+
+let cityPolicyText = localStorage.getItem('rp_city_policy') || DEFAULT_CITY_POLICY;
+
+function openPolicyModal() {
+    const modal = document.getElementById('cityPolicyModal');
+    const readBox = document.getElementById('policyReadContainer');
+    const editBtn = document.getElementById('editPolicyDevBtn');
+    if (!modal || !readBox) return;
+
+    readBox.textContent = cityPolicyText;
+    togglePolicyEditMode(false);
+
+    // Показываем кнопку редактирования только Разработчику
+    const isDev = typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'dev';
+    if (editBtn) editBtn.style.display = isDev ? 'inline-block' : 'none';
+
+    modal.style.display = 'flex';
+    modal.classList.add('open');
+}
+
+function closePolicyModal() {
+    const modal = document.getElementById('cityPolicyModal');
+    if (!modal) return;
+    modal.style.display = 'none';
+    modal.classList.remove('open');
+}
+
+function togglePolicyEditMode(forceEdit) {
+    const readBox = document.getElementById('policyReadContainer');
+    const editBox = document.getElementById('policyEditContainer');
+    const textarea = document.getElementById('policyEditTextarea');
+    const editBtn = document.getElementById('editPolicyDevBtn');
+    if (!readBox || !editBox) return;
+
+    const isEditing = typeof forceEdit === 'boolean' ? forceEdit : (editBox.style.display === 'none');
+    
+    if (isEditing && textarea) {
+        textarea.value = cityPolicyText;
+        readBox.style.display = 'none';
+        editBox.style.display = 'flex';
+        if (editBtn) editBtn.style.display = 'none';
+    } else {
+        readBox.style.display = 'block';
+        editBox.style.display = 'none';
+        const isDev = typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'dev';
+        if (editBtn) editBtn.style.display = isDev ? 'inline-block' : 'none';
+    }
+}
+
+function saveCityPolicy() {
+    const textarea = document.getElementById('policyEditTextarea');
+    if (!textarea) return;
+    
+    cityPolicyText = textarea.value.trim() || DEFAULT_CITY_POLICY;
+    localStorage.setItem('rp_city_policy', cityPolicyText);
+    
+    // Если подключена облачная синхронизация app_state — отправляем туда
+    if (typeof sbClient !== 'undefined' && sbClient) {
+        sbClient.from('app_state').upsert({ key: 'city_policy', data: cityPolicyText }, { onConflict: 'key' }).then();
+    }
+
+    document.getElementById('policyReadContainer').textContent = cityPolicyText;
+    togglePolicyEditMode(false);
+}
+
+// Автоматически вставляем гиперссылку «Политика» строго под подписью в подвале левой панели
+function injectPolicyLinkToSidebar() {
+    if (document.getElementById('sidebarPolicyLink')) return;
+    const sidebar = document.querySelector('.sidebar');
+    if (!sidebar) return;
+
+    const walker = document.createTreeWalker(sidebar, NodeFilter.SHOW_TEXT, null, false);
+    let targetNode = null;
+    while (walker.nextNode()) {
+        if (walker.currentNode.nodeValue.includes('площадь абсолютного безумия')) {
+            targetNode = walker.currentNode.parentElement;
+            break;
+        }
+    }
+
+    if (targetNode) {
+        const link = document.createElement('div');
+        link.id = 'sidebarPolicyLink';
+        link.style.marginTop = '6px';
+        link.innerHTML = '<a href="#" onclick="event.preventDefault(); openPolicyModal();" style="color: #6b7280; text-decoration: none; font-size: 11px; transition: color 0.15s;" onmouseover="this.style.color=\'#d1d5db\'; this.style.textDecoration=\'underline\';" onmouseout="this.style.color=\'#6b7280\'; this.style.textDecoration=\'none\';">Политика</a>';
+        
+        // Вставляем внутрь самого контейнера подписи, в самый его низ
+        targetNode.appendChild(link);
+    }
+}
+
+// Подгружаем актуальный текст из Supabase при запуске (если есть)
+setTimeout(async () => {
+    injectPolicyLinkToSidebar();
+    if (typeof sbClient !== 'undefined' && sbClient) {
+        const { data } = await sbClient.from('app_state').select('data').eq('key', 'city_policy').maybeSingle();
+        if (data && typeof data.data === 'string' && data.data.trim()) {
+            cityPolicyText = data.data;
+            localStorage.setItem('rp_city_policy', cityPolicyText);
+        }
+    }
+}, 800);

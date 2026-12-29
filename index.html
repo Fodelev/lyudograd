@@ -548,5 +548,29 @@
     <script src="suggestions.js"></script>
     <script src="notifications.js"></script>
     <script src="cloud.js"></script>
+    <!-- ОКНО ПОЛИТИКИ И ПРАВИЛ -->
+<div id="cityPolicyModal" class="modal-overlay" onclick="closePolicyModal()" style="display: none;">
+    <div class="modal-box" onclick="event.stopPropagation()" style="max-width: 600px; max-height: 85vh; display: flex; flex-direction: column; gap: 12px;">
+        <div class="creator-top" style="display: flex; justify-content: space-between; align-items: center;">
+            <strong style="font-size: 16px;">📜 Политика и правила Людограда</strong>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <button type="button" id="editPolicyDevBtn" class="faction-edit-btn" style="display: none; padding: 5px 10px; font-size: 12px;" onclick="togglePolicyEditMode()">✏️ Редактировать</button>
+                <button type="button" class="close-creator-btn" onclick="closePolicyModal()">✕</button>
+            </div>
+        </div>
+        
+        <!-- Режим чтения -->
+        <div id="policyReadContainer" style="font-size: 13px; color: #d1d5db; line-height: 1.55; overflow-y: auto; white-space: pre-wrap; padding-right: 4px;"></div>
+        
+        <!-- Режим редактирования для Разработчика -->
+        <div id="policyEditContainer" style="display: none; flex-direction: column; gap: 10px;">
+            <textarea id="policyEditTextarea" rows="12" style="width: 100%; background: #13151b; color: #fff; border: 1px solid #353b4b; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 13px; resize: vertical;"></textarea>
+            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" class="faction-leave-btn" onclick="togglePolicyEditMode(false)">Отмена</button>
+                <button type="button" class="publish-btn" style="padding: 7px 14px; font-size: 13px;" onclick="saveCityPolicy()">Сохранить текст</button>
+            </div>
+        </div>
+    </div>
+</div>
 </body>
 </html>
