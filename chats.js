@@ -42,6 +42,8 @@ let openMsgMenuId = null;
 let showReactionPicker = false;
 let replyingToMsg = null;
 let tempChatAvatarBase64 = '';
+let pendingChatAttachments = {};
+let isUploadingChatFiles = {};
 
 const availableReactions = ['❤️', '🔥', '😂', '👍', '👎', '💀'];
 
@@ -88,7 +90,10 @@ function getChatLastMessageText(chat) {
     if (!chat || !Array.isArray(chat.messages) || chat.messages.length === 0) return '';
     const m = chat.messages[chat.messages.length - 1];
     if (!m) return '';
-    return (m.author ? m.author + ': ' : '') + (m.text || '');
+    const preview = m.text || (Array.isArray(m.attachments) && m.attachments.length > 0
+        ? (m.attachments.length > 1 ? '📎 Вложений: ' + m.attachments.length : '📎 Вложение')
+        : '');
+    return (m.author ? m.author + ': ' : '') + preview;
 }
 
 document.addEventListener('click', function () {
@@ -198,6 +203,7 @@ function renderChats() {
         if (replyBar) { replyBar.style.display = 'none'; replyBar.innerHTML = ''; }
         if (joinBar) { joinBar.style.display = 'none'; joinBar.innerHTML = ''; }
         if (inputBar) inputBar.style.display = 'none';
+        hideChatAttachPreviewBar();
         if (messagesBox) messagesBox.innerHTML = '<div class="empty-chat-hint">Выбери беседу слева или создай новую.</div>';
         return;
     }
@@ -247,6 +253,7 @@ function renderChats() {
         if (replyBar) { replyBar.style.display = 'none'; replyBar.innerHTML = ''; }
         if (joinBar) joinBar.style.display = 'none';
         if (inputBar) inputBar.style.display = 'none';
+        hideChatAttachPreviewBar();
 
         const alreadyRequested = currentChat.pendingRequests.includes(currentUser.name);
         if (messagesBox) {
@@ -269,6 +276,7 @@ function renderChats() {
     if (!currentChat.isPrivate && !memberNow) {
         if (inputBar) inputBar.style.display = 'none';
         if (replyBar) { replyBar.style.display = 'none'; replyBar.innerHTML = ''; }
+        hideChatAttachPreviewBar();
         if (joinBar) {
             joinBar.style.display = 'flex';
             joinBar.innerHTML = isGuestUser()
@@ -279,6 +287,7 @@ function renderChats() {
         // Гость может ЧИТАТЬ системные беседы, но писать не может
         if (inputBar) inputBar.style.display = 'none';
         if (replyBar) { replyBar.style.display = 'none'; replyBar.innerHTML = ''; }
+        hideChatAttachPreviewBar();
         if (joinBar) {
             joinBar.style.display = 'flex';
             joinBar.innerHTML = '<button type="button" class="publish-btn" onclick="openAuthModal(\'register\')">🔐 Войдите, чтобы писать в беседу</button>';
@@ -286,6 +295,7 @@ function renderChats() {
     } else {
         if (joinBar) { joinBar.style.display = 'none'; joinBar.innerHTML = ''; }
         if (inputBar) inputBar.style.display = 'flex';
+        renderChatAttachPreview();
     }
 
     // Закреп
@@ -386,7 +396,8 @@ function renderChats() {
                     '<span class="msg-author msg-author-wrap">' + renderAvatarHTML(msg.author, true) + renderNickHTML(msg.author) + '</span>' +
                     '<span class="msg-time">' + esc(msg.time || '') + '</span>' +
                 '</div>' +
-                '<div class="msg-text">' + esc(msg.text) + '</div>' +
+                renderAttachmentsHTML(msg.attachments) +
+                (msg.text ? '<div class="msg-text">' + esc(msg.text) + '</div>' : '') +
                 reactionsHTML +
                 popupHTML;
             messagesBox.appendChild(msgEl);
@@ -696,7 +707,7 @@ function startReply(msgId) {
     const msg = currentChat.messages.find(function (m) { return m.id === msgId; });
     if (!msg) return;
 
-    replyingToMsg = { id: msg.id, author: msg.author, text: msg.text };
+    replyingToMsg = { id: msg.id, author: msg.author, text: msg.text || '📎 Вложение' };
     openMsgMenuId = null;
     showReactionPicker = false;
     renderChats();
@@ -716,7 +727,7 @@ function pinMessage(msgId) {
     const msg = (currentChat.messages || []).find(function (m) { return m.id === msgId; });
     if (!msg) return;
 
-    currentChat.pinnedMsg = { id: msg.id, author: msg.author, text: msg.text };
+    currentChat.pinnedMsg = { id: msg.id, author: msg.author, text: msg.text || '📎 Вложение' };
     openMsgMenuId = null;
     showReactionPicker = false;
     saveAndRenderChats();
@@ -743,7 +754,9 @@ function deleteChat(chatId) {
     if (isSystemChat(chat)) return;
     if (chat.author !== currentUser.name && currentUser.role !== 'dev') return;
     if (!confirm('Удалить беседу «' + chat.title + '»?')) return;
-
+    (chat.messages || []).forEach(function (m) {
+        if (m && typeof deleteAttachmentsFromCloud === 'function') deleteAttachmentsFromCloud(m.attachments);
+    });
     chats = chats.filter(function (c) { return c.id !== chatId; });
     openChatMenuId = null;
     if (activeChatId === chatId) activeChatId = chats.length > 0 ? chats[0].id : null;
@@ -764,7 +777,9 @@ function deleteDirectChat(chatId) {
     const isParticipant = Array.isArray(target.members) && target.members.includes(currentUser.name);
     if (!isParticipant && currentUser.role !== 'dev') return;
     if (!confirm('Удалить эту личную переписку навсегда для обоих собеседников?')) return;
-
+    (target.messages || []).forEach(function (m) {
+        if (m && typeof deleteAttachmentsFromCloud === 'function') deleteAttachmentsFromCloud(m.attachments);
+    });
     const other = Array.isArray(target.members)
         ? target.members.find(function (m) { return m !== currentUser.name; })
         : null;
@@ -788,7 +803,7 @@ function deleteChatMessage(msgId) {
     const msg = currentChat.messages.find(function (m) { return m.id === msgId; });
     if (!msg) return;
     if (msg.author !== currentUser.name && !hasAdminRole()) return;
-
+    if (typeof deleteAttachmentsFromCloud === 'function') deleteAttachmentsFromCloud(msg.attachments);
     currentChat.messages = currentChat.messages.filter(function (m) { return m.id !== msgId; });
     if (currentChat.pinnedMsg && currentChat.pinnedMsg.id === msgId) currentChat.pinnedMsg = null;
     openMsgMenuId = null;
@@ -797,15 +812,96 @@ function deleteChatMessage(msgId) {
 }
 
 // ---------- ОТПРАВКА ----------
+// ---------- ВЛОЖЕНИЯ В БЕСЕДАХ ----------
+function getPendingChatAttachments(chatId) {
+    if (!Array.isArray(pendingChatAttachments[chatId])) pendingChatAttachments[chatId] = [];
+    return pendingChatAttachments[chatId];
+}
+
+function hideChatAttachPreviewBar() {
+    const bar = document.getElementById('chatAttachPreviewBar');
+    if (bar) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+    }
+}
+
+function renderChatAttachPreview() {
+    const bar = document.getElementById('chatAttachPreviewBar');
+    if (!bar) return;
+    const chatId = activeChatId;
+    const list = (chatId !== null && chatId !== undefined && Array.isArray(pendingChatAttachments[chatId]))
+        ? pendingChatAttachments[chatId] : [];
+    const uploading = Boolean(chatId !== null && chatId !== undefined && isUploadingChatFiles[chatId]);
+
+    if (list.length === 0 && !uploading) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
+    }
+    bar.style.display = 'flex';
+    let html = '';
+    list.forEach(function (a, idx) {
+        html += attachmentPreviewItemHTML(a, 'removeChatAttachment(' + idx + ')');
+    });
+    if (uploading) html += '<div class="attach-preview-item"><span>⏳ Загрузка файлов…</span></div>';
+    bar.innerHTML = html;
+}
+
+function removeChatAttachment(idx) {
+    const list = pendingChatAttachments[activeChatId];
+    if (!Array.isArray(list)) return;
+    list.splice(idx, 1);
+    renderChatAttachPreview();
+}
+
+async function handleChatAttachmentsSelected(input) {
+    const files = input && input.files ? Array.from(input.files) : [];
+    if (input) input.value = '';
+    if (files.length === 0) return;
+    const chatId = activeChatId;
+    if (chatId === null || chatId === undefined) return;
+    if (!requireAuthForAction('🔐 Войдите, чтобы прикреплять файлы в беседах.')) return;
+
+    getPendingChatAttachments(chatId);
+    isUploadingChatFiles[chatId] = true;
+    renderChatAttachPreview();
+    await uploadAttachmentFiles(files, function (att) {
+        getPendingChatAttachments(chatId).push(att);
+        if (activeChatId === chatId) renderChatAttachPreview();
+    });
+    isUploadingChatFiles[chatId] = false;
+    if (activeChatId === chatId) renderChatAttachPreview();
+}
+function handleChatInputKeydown(event) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        sendChatMessage();
+    }
+}
+
+function autoResizeChatInput() {
+    const input = document.getElementById('chatMessageInput');
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight || 42, 150) + 'px';
+}
 function sendChatMessage() {
     const input = document.getElementById('chatMessageInput');
     if (!input) return;
     const text = input.value.trim();
-    if (!text || activeChatId === null || activeChatId === undefined) return;
+    if (activeChatId === null || activeChatId === undefined) return;
 
     const currentChat = chats.find(function (c) { return c.id === activeChatId; });
     if (!currentChat || !isChatMember(currentChat)) return;
     if (!canUserWrite()) return;
+
+    if (isUploadingChatFiles[activeChatId]) {
+        toast('⏳ Файлы ещё загружаются, подождите пару секунд.', 'warn');
+        return;
+    }
+    const attachments = getPendingChatAttachments(activeChatId).slice();
+    if (!text && attachments.length === 0) return;
     if (text.length > 2000) {
         toast('Слишком длинное сообщение.', 'error');
         return;
@@ -816,6 +912,7 @@ function sendChatMessage() {
         id: chatMsgUniqueId(),
         author: currentUser.name,
         text: text,
+        attachments: attachments,
         time: nowTime(),
         createdAt: Date.now(),
         replyTo: replyingToMsg ? { id: replyingToMsg.id, author: replyingToMsg.author, text: replyingToMsg.text } : null,
@@ -823,6 +920,9 @@ function sendChatMessage() {
     });
 
     input.value = '';
+    autoResizeChatInput();
+    pendingChatAttachments[activeChatId] = [];
+    renderChatAttachPreview();
     replyingToMsg = null;
     saveAndRenderChats();
 

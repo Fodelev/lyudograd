@@ -213,6 +213,7 @@ function resolveReportDeletePost(reportId, postId) {
                 (rep && rep.reason ? ' (Причина жалобы: ' + esc(rep.reason) + ')' : '') + '.',
                 targetPost.text);
         }
+        if (typeof deleteAttachmentsFromCloud === 'function') deleteAttachmentsFromCloud(targetPost.attachments);
         posts = posts.filter(function (p) { return p.id !== postId; });
         localStorage.setItem('rp_posts', JSON.stringify(posts));
         if (typeof renderPosts === 'function') renderPosts();

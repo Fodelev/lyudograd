@@ -13,6 +13,71 @@ let isApplyingRemote = false;
 let isPublicGuestView = false;
 
 const lastPushedJson = {};
+const lastSyncedState = {};      // key -> последний снимок, который реально лежит в облаке
+const statePushInFlight = {};    // key -> сейчас идёт запись
+const statePushQueued = {};      // key -> последние локальные данные, ждущие записи
+
+function cloneJson(value) {
+    try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+}
+
+function stateItemKey(item, index) {
+    if (item && item.id !== undefined && item.id !== null) return 'id:' + String(item.id);
+    return 'raw:' + index + ':' + JSON.stringify(item);
+}
+
+function mergeCloudArrayWithLocal(cloudData, localData, baseData) {
+    const cloud = Array.isArray(cloudData) ? cloneJson(cloudData) : [];
+    const local = Array.isArray(localData) ? cloneJson(localData) : [];
+    if (!Array.isArray(baseData)) return local;
+
+    const baseMap = new Map();
+    baseData.forEach(function (item, i) { baseMap.set(stateItemKey(item, i), item); });
+    const localMap = new Map();
+    local.forEach(function (item, i) { localMap.set(stateItemKey(item, i), item); });
+    const cloudMap = new Map();
+    cloud.forEach(function (item, i) { cloudMap.set(stateItemKey(item, i), item); });
+
+    // 1. Удалённое локально (было в базе, нет в local) — удаляем и из облака
+    baseMap.forEach(function (_item, k) {
+        if (!localMap.has(k)) cloudMap.delete(k);
+    });
+
+    // 2. Локальные новые/изменённые элементы — кладём в облако
+    localMap.forEach(function (item, k) {
+        const b = baseMap.get(k);
+        if (!b || JSON.stringify(b) !== JSON.stringify(item)) {
+            cloudMap.set(k, item);
+        }
+    });
+
+    // 3. Сборка результата: новые локальные сверху, остальное в облачном порядке
+    const result = [];
+    const resultKeys = new Set();
+
+    local.forEach(function (item, i) {
+        const k = stateItemKey(item, i);
+        if (!baseMap.has(k) && cloudMap.has(k)) {
+            result.push(cloudMap.get(k));
+            resultKeys.add(k);
+        }
+    });
+    cloud.forEach(function (item, i) {
+        const k = stateItemKey(item, i);
+        if (cloudMap.has(k) && !resultKeys.has(k)) {
+            result.push(cloudMap.get(k));
+            resultKeys.add(k);
+        }
+    });
+    cloudMap.forEach(function (item, k) {
+        if (!resultKeys.has(k)) {
+            result.push(item);
+            resultKeys.add(k);
+        }
+    });
+
+    return result;
+}
 
 const CLOUD_STATE_KEYS = {
     rp_posts: 'posts',
@@ -70,12 +135,15 @@ function mergeDummiesFromCloud(data) {
 }
 
 // ---------- ПРИМЕНЕНИЕ ДАННЫХ ИЗ ОБЛАКА ----------
-function applyCloudStateRow(key, data) {
+function applyCloudStateRow(key, data, force) {
     if (key === 'dummies') {
         mergeDummiesFromCloud(data);
         return;
     }
     if (!Array.isArray(data)) return;
+    if (!force && statePushInFlight[key]) return;
+
+    lastSyncedState[key] = cloneJson(data);
 
     const prev = isApplyingRemote;
     isApplyingRemote = true;
@@ -142,23 +210,66 @@ function applyCloudStateRow(key, data) {
 }
 
 // ---------- ОТПРАВКА В ОБЛАКО ----------
-async function pushStateToCloud(key, data) {
+async function performSafePush(key, localData) {
     if (!currentAuthUserId || !sbClient) return;
-    let json = '';
-    try { json = JSON.stringify(data); } catch (e) { return; }
-    if (!json) return;
-    if (lastPushedJson[key] === json) return;
-    lastPushedJson[key] = json;
 
+    let cloudData = null;
     try {
-        const { error } = await sbClient.from('app_state').upsert({ key: key, data: data }, { onConflict: 'key' });
-        if (error) {
-            delete lastPushedJson[key];
-            console.error('Ошибка сохранения в облако (' + key + '):', error.message);
+        const res = await sbClient.from('app_state').select('data').eq('key', key).maybeSingle();
+        if (res && !res.error && res.data) cloudData = res.data.data;
+    } catch (e) {}
+
+    let merged;
+    if (Array.isArray(localData)) {
+        const base = Array.isArray(lastSyncedState[key]) ? lastSyncedState[key] : null;
+        merged = mergeCloudArrayWithLocal(cloudData, localData, base);
+    } else if (localData && typeof localData === 'object' && cloudData && typeof cloudData === 'object' && !Array.isArray(cloudData)) {
+        merged = Object.assign({}, cloudData, localData);
+    } else {
+        merged = localData;
+    }
+
+    const mergedJson = JSON.stringify(merged);
+
+    if (lastPushedJson[key] !== mergedJson) {
+        try {
+            const { error } = await sbClient.from('app_state')
+                .upsert({ key: key, data: merged }, { onConflict: 'key' });
+            if (error) {
+                console.error('Ошибка сохранения в облако (' + key + '):', error.message);
+                return;
+            }
+            lastPushedJson[key] = mergedJson;
+        } catch (e) {
+            console.error(e);
+            return;
         }
-    } catch (e) {
-        delete lastPushedJson[key];
-        console.error(e);
+    }
+
+    lastSyncedState[key] = cloneJson(merged);
+
+    // Если облако после мержа отличается от локального — обновляем и локально
+    if (JSON.stringify(localData) !== mergedJson) {
+        applyCloudStateRow(key, merged, true);
+    }
+}
+
+async function pushStateToCloud(key, localData) {
+    if (isApplyingRemote) return;
+    if (!currentAuthUserId || !sbClient) return;
+
+    statePushQueued[key] = cloneJson(localData);
+    if (statePushInFlight[key]) return;
+
+    statePushInFlight[key] = true;
+    try {
+        while (statePushQueued[key] !== undefined) {
+            const nextData = statePushQueued[key];
+            delete statePushQueued[key];
+            await performSafePush(key, nextData);
+        }
+    } finally {
+        statePushInFlight[key] = false;
     }
 }
 
@@ -169,8 +280,6 @@ async function pushProfileToCloud(userObj) {
             name: userObj.name,
             username: userObj.username,
             bio: userObj.bio || '',
-            avatar: userObj.avatar || '',
-            banner: userObj.banner || '',
             role: userObj.role || 'user',
             status: userObj.status || 'active',
             strike_info: userObj.strikeInfo || null,
@@ -184,6 +293,76 @@ async function pushProfileToCloud(userObj) {
             is_architect_favorite: Boolean(userObj.isArchitectFavorite),
             custom_nick_color: userObj.customNickColor || ''
         }).eq('id', userObj.id);
+    } catch (e) {}
+}
+
+let lastImagePushAt = 0;
+
+async function pushProfileImagesToCloud(userObj) {
+    if (!userObj || !userObj.id || !sbClient) return;
+    lastImagePushAt = Date.now();
+    try {
+        const { error } = await sbClient.from('profiles').update({
+            avatar: userObj.avatar || '',
+            banner: userObj.banner || ''
+        }).eq('id', userObj.id);
+        if (error) console.error('pushProfileImagesToCloud:', error.message);
+    } catch (e) { console.error('pushProfileImagesToCloud:', e); }
+}
+
+async function uploadProfileImageToCloud(file, kind) {
+    if (!sbClient) throw new Error('нет связи с сервером');
+    if (!currentAuthUserId) throw new Error('войдите в аккаунт ещё раз и повторите');
+    if (!file) throw new Error('файл не выбран');
+
+    const maxSide = kind === 'avatar' ? 220 : 800;
+    const blob = await compressImageFileToBlob(file, maxSide, 0.74);
+    const path = currentAuthUserId + '/profile_' + kind + '_' + Date.now() + '_' +
+        Math.random().toString(36).slice(2, 6) + '.jpg';
+
+    const { error } = await sbClient.storage.from(ATTACHMENTS_BUCKET).upload(path, blob, {
+        cacheControl: '31536000',
+        upsert: false,
+        contentType: 'image/jpeg'
+    });
+    if (error) throw new Error(error.message || 'ошибка загрузки');
+
+    const pub = sbClient.storage.from(ATTACHMENTS_BUCKET).getPublicUrl(path);
+    const url = pub && pub.data && pub.data.publicUrl;
+    if (!url) throw new Error('не удалось получить ссылку');
+    return { url: url, path: path };
+}
+
+async function syncMyProfileMedia() {
+    if (!currentAuthUserId || !sbClient) return;
+    if (Date.now() - lastImagePushAt < 15000) return; // только что загружали сами — не перетираем
+    try {
+        const res = await sbClient
+            .from('profiles')
+            .select('avatar, banner')
+            .eq('id', currentAuthUserId)
+            .maybeSingle();
+        if (!res || res.error || !res.data) return;
+
+        const newAvatar = res.data.avatar || '';
+        const newBanner = res.data.banner || '';
+        const changed = (currentUser.avatar || '') !== newAvatar || (currentUser.banner || '') !== newBanner;
+        if (!changed) return;
+
+        currentUser.avatar = newAvatar;
+        currentUser.banner = newBanner;
+        if (usersRegistry[currentUser.name]) {
+            usersRegistry[currentUser.name].avatar = newAvatar;
+            usersRegistry[currentUser.name].banner = newBanner;
+        }
+        writeLocalState('rp_current_user', currentUser);
+        writeLocalState('rp_users_registry', usersRegistry);
+
+        if (typeof updateTopAvatar === 'function') updateTopAvatar();
+        if (typeof renderPosts === 'function') renderPosts();
+        if (typeof renderChats === 'function') renderChats();
+        const pp = document.getElementById('profile');
+        if (pp && pp.classList.contains('active') && typeof renderProfile === 'function') renderProfile();
     } catch (e) {}
 }
 
@@ -869,9 +1048,9 @@ async function syncSpecialNickAttributesFromCloud() {
 
 async function backgroundSync() {
     if ((!currentAuthUserId && !isPublicGuestView) || !sbClient || document.hidden) return;
-    await syncCloudState();
     await syncProfilesLight();
     await syncSpecialNickAttributesFromCloud();
+    await syncMyProfileMedia();
 }
 
 // ---------- РЕАЛТАЙМ ----------
@@ -896,12 +1075,18 @@ setTimeout(function () {
     if (currentAuthUserId || isPublicGuestView) syncSpecialNickAttributesFromCloud();
 }, 1500);
 
-setInterval(backgroundSync, 25000);
+setInterval(backgroundSync, 60000);
+
+// Полный снимок app_state — только как страховка, если realtime отвалился
+setInterval(function () {
+    if ((!currentAuthUserId && !isPublicGuestView) || !sbClient || document.hidden) return;
+    syncCloudState();
+}, 600000);
 
 setInterval(function () {
     if (!currentAuthUserId || !sbClient || document.hidden) return;
     sbClient.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', currentAuthUserId);
-}, 45000);
+}, 60000);
 
 document.addEventListener('visibilitychange', function () {
     if (!document.hidden && (currentAuthUserId || isPublicGuestView)) {
@@ -1009,3 +1194,114 @@ if (document.getElementById('authScreen')) switchAuthMode('register');
         await enterGuestView();
     }
 })();
+// ---------- ВЛОЖЕНИЯ: ЗАГРУЗКА В ХРАНИЛИЩЕ SUPABASE ----------
+const ATTACHMENTS_BUCKET = 'attachments';
+const ATTACHMENTS_MAX_IMAGE_MB = 25;
+const ATTACHMENTS_MAX_FILE_MB = 10;
+
+function isImageMime(mime) {
+    return String(mime || '').toLowerCase().indexOf('image/') === 0;
+}
+
+function compressImageFileToBlob(file, maxSide, quality) {
+    return new Promise(function (resolve, reject) {
+        const reader = new FileReader();
+        reader.onerror = function () { reject(new Error('не удалось прочитать файл')); };
+        reader.onload = function (e) {
+            const img = new Image();
+            img.onerror = function () { reject(new Error('не удалось открыть картинку')); };
+            img.onload = function () {
+                let w = img.width;
+                let h = img.height;
+                if (w > maxSide || h > maxSide) {
+                    const ratio = Math.min(maxSide / w, maxSide / h);
+                    w = Math.max(1, Math.round(w * ratio));
+                    h = Math.max(1, Math.round(h * ratio));
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#141823';
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                canvas.toBlob(function (blob) {
+                    if (blob) resolve(blob);
+                    else reject(new Error('не удалось сжать картинку'));
+                }, 'image/jpeg', quality || 0.82);
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+async function uploadAttachmentToCloud(file) {
+    if (!sbClient) throw new Error('нет связи с сервером города');
+    if (!currentAuthUserId) throw new Error('войдите в аккаунт ещё раз и повторите');
+    if (!file) throw new Error('файл не выбран');
+
+    const isImg = isImageMime(file.type);
+    const limitMb = isImg ? ATTACHMENTS_MAX_IMAGE_MB : ATTACHMENTS_MAX_FILE_MB;
+    if (file.size > limitMb * 1024 * 1024) {
+        throw new Error('слишком большой файл (максимум ' + limitMb + ' МБ)');
+    }
+
+    let uploadBlob = file;
+    let mime = file.type || 'application/octet-stream';
+    let fileName = file.name || 'file';
+    let ext = (String(fileName).match(/\.[a-zA-Z0-9]{1,8}$/) || [''])[0].toLowerCase();
+
+    if (isImg) {
+        uploadBlob = await compressImageFileToBlob(file, 1600, 0.82);
+        mime = 'image/jpeg';
+        ext = '.jpg';
+        fileName = String(fileName).replace(/\.[^.]+$/, '') + '.jpg';
+    }
+
+    const path = currentAuthUserId + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + ext;
+
+    const { error } = await sbClient.storage.from(ATTACHMENTS_BUCKET).upload(path, uploadBlob, {
+        cacheControl: '31536000',
+        upsert: false,
+        contentType: mime
+    });
+    if (error) throw new Error(error.message || 'ошибка загрузки');
+
+    const pub = sbClient.storage.from(ATTACHMENTS_BUCKET).getPublicUrl(path);
+    const url = pub && pub.data && pub.data.publicUrl;
+    if (!url) throw new Error('не удалось получить ссылку на файл');
+
+    return {
+        id: String(Date.now()) + '_' + Math.random().toString(36).slice(2, 6),
+        name: fileName,
+        url: url,
+        path: path,
+        mime: mime,
+        isImage: isImageMime(mime),
+        size: uploadBlob.size || file.size || 0
+    };
+}
+
+async function uploadAttachmentFiles(fileList, onEachDone) {
+    const files = Array.from(fileList || []);
+    for (let i = 0; i < files.length; i++) {
+        try {
+            const att = await uploadAttachmentToCloud(files[i]);
+            if (typeof onEachDone === 'function') onEachDone(att);
+        } catch (e) {
+            toast('Не удалось прикрепить «' + ((files[i] && files[i].name) || 'файл') + '»: ' + ((e && e.message) ? e.message : e), 'error');
+        }
+    }
+}
+async function deleteAttachmentsFromCloud(attachments) {
+    if (!sbClient || !Array.isArray(attachments)) return;
+    const paths = attachments
+        .map(function (a) { return a && a.path; })
+        .filter(Boolean);
+    if (paths.length === 0) return;
+    try {
+        const { error } = await sbClient.storage.from(ATTACHMENTS_BUCKET).remove(paths);
+        if (error) console.error('deleteAttachmentsFromCloud:', error.message);
+    } catch (e) { console.error(e); }
+}

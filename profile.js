@@ -100,7 +100,64 @@ function compressImageFile(file, maxW, maxH, quality) {
         reader.readAsDataURL(file);
     });
 }
+// ---------- ВЛОЖЕНИЯ: ОБЩИЕ ФУНКЦИИ ОТОБРАЖЕНИЯ ----------
+function formatFileSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return n + ' Б';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' КБ';
+    return (n / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + ' МБ';
+}
 
+function attachmentIsImage(a) {
+    if (!a) return false;
+    if (a.isImage) return true;
+    if (String(a.mime || '').toLowerCase().indexOf('image/') === 0) return true;
+    return /\.(png|jpe?g|gif|webp|bmp)(\?|$)/i.test(String(a.url || ''));
+}
+
+function renderAttachmentsHTML(list) {
+    if (!Array.isArray(list) || list.length === 0) return '';
+    const valid = list.filter(function (a) { return a && a.url; });
+    if (valid.length === 0) return '';
+
+    const images = valid.filter(attachmentIsImage);
+    const files = valid.filter(function (a) { return !attachmentIsImage(a); });
+
+    let html = '<div class="attachments-block">';
+    if (images.length > 0) {
+        html += '<div class="attachments-images">';
+        images.forEach(function (a) {
+            html += '<a class="attachment-thumb" href="' + esc(a.url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' +
+                '<img src="' + esc(a.url) + '" alt="' + esc(a.name || 'Изображение') + '" loading="lazy">' +
+                '</a>';
+        });
+        html += '</div>';
+    }
+    if (files.length > 0) {
+        html += '<div class="attachments-files">';
+        files.forEach(function (a) {
+            html += '<a class="attachment-file-chip" href="' + esc(a.url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' +
+                '<span>📎</span>' +
+                '<span class="attach-file-name">' + esc(a.name || 'Файл') + '</span>' +
+                (a.size ? '<span class="attach-file-size">' + esc(formatFileSize(a.size)) + '</span>' : '') +
+                '</a>';
+        });
+        html += '</div>';
+    }
+    html += '</div>';
+    return html;
+}
+
+function attachmentPreviewItemHTML(a, removeOnclick) {
+    const isImg = attachmentIsImage(a);
+    return '<div class="attach-preview-item">' +
+        (isImg
+            ? '<img src="' + esc(a.url) + '" alt="">'
+            : '<span class="attach-preview-icon">📎</span>') +
+        '<span class="attach-preview-name">' + esc(a.name || 'Файл') + '</span>' +
+        '<button type="button" class="attach-remove-btn" onclick="' + removeOnclick + '" title="Убрать">✕</button>' +
+        '</div>';
+}
 // ---------- ЮЗЕРНЕЙМЫ ----------
 const cyrToLatMap = {
     'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo', 'ж': 'zh', 'з': 'z',
@@ -1409,6 +1466,9 @@ function executeProfileReset(mode) {
     }
 
     persistUser(finalName);
+        if ((mode === 'avatar' || mode === 'all') && typeof pushProfileImagesToCloud === 'function') {
+        pushProfileImagesToCloud(usersRegistry[finalName]);
+    }
 
     if (typeof addAdminLog === 'function') {
         addAdminLog('🧹 Сброс профиля', '#f59e0b',
@@ -1481,19 +1541,36 @@ function toggleProfileEditor(show) {
 function handleImageUpload(input, type) {
     const file = input && input.files ? input.files[0] : null;
     if (!file) return;
-    const maxW = type === 'avatar' ? 240 : 900;
-    const maxH = type === 'avatar' ? 240 : 320;
-    compressImageFile(file, maxW, maxH, 0.78).then(function (dataUrl) {
-        if (type === 'avatar') currentUser.avatar = dataUrl;
-        else if (type === 'banner') currentUser.banner = dataUrl;
+
+    function applyImage(value) {
+        if (type === 'avatar') currentUser.avatar = value;
+        else if (type === 'banner') currentUser.banner = value;
         saveUser();
+        if (typeof pushProfileImagesToCloud === 'function') pushProfileImagesToCloud(currentUser);
         renderProfile();
         toast(type === 'avatar' ? 'Аватарка обновлена.' : 'Шапка профиля обновлена.', 'success');
-    }).catch(function (err) {
-        toast('Ошибка загрузки картинки: ' + err.message, 'error');
-    }).finally(function () {
-        if (input) input.value = '';
-    });
+    }
+
+    function fallbackBase64() {
+        const maxW = type === 'avatar' ? 240 : 900;
+        const maxH = type === 'avatar' ? 240 : 320;
+        compressImageFile(file, maxW, maxH, 0.78).then(applyImage).catch(function (err) {
+            toast('Ошибка загрузки картинки: ' + err.message, 'error');
+        }).finally(function () {
+            if (input) input.value = '';
+        });
+    }
+
+    if (currentUser && currentUser.id && typeof uploadProfileImageToCloud === 'function') {
+        uploadProfileImageToCloud(file, type)
+            .then(function (res) { applyImage(res.url); })
+            .catch(function (err) {
+                toast('Ошибка загрузки картинки: ' + (err && err.message ? err.message : err), 'error');
+            })
+            .finally(function () { if (input) input.value = ''; });
+    } else {
+        fallbackBase64();
+    }
 }
 
 function renameAuthorEverywhere(oldName, newName) {
@@ -1637,6 +1714,7 @@ function saveProfileChanges() {
     }
 
     const oldName = currentUser.name;
+
     if (newName !== oldName && usersRegistry[newName]) {
         toast('Житель с таким именем уже существует в городе.', 'error');
         return;

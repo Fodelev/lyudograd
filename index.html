@@ -102,7 +102,12 @@
                             <button type="button" class="close-creator-btn" onclick="toggleCreator(false)" title="Закрыть">✕</button>
                         </div>
                         <textarea id="postTextInput" placeholder="Что происходит в Людограде? Опубликуй указ, новость или манифест..." maxlength="5000"></textarea>
+                        <div id="postAttachPreview" class="attach-preview-row" style="display: none;"></div>
                         <div class="creator-toolbar">
+                            <label class="faction-edit-btn attach-btn-label">
+                                📎 Прикрепить файлы
+                                <input type="file" multiple style="display: none;" onchange="handlePostAttachmentsSelected(this)">
+                            </label>
                             <button type="button" id="togglePollBuilderBtn" class="faction-edit-btn" onclick="togglePollBuilder()">📊 Прикрепить опрос</button>
                             <label id="postAsUpravaWrapper" class="uprava-toggle" style="display: none;">
                                 <input type="checkbox" id="postAsUpravaCheckbox"> 🏛️ От лица Управы
@@ -173,9 +178,14 @@
                     <div id="pinnedMessageBar" class="pinned-bar" style="display: none;"></div>
                     <div id="chatMessages" class="chat-messages"></div>
                     <div id="replyPreviewBar" class="reply-preview-bar" style="display: none;"></div>
+                    <div id="chatAttachPreviewBar" class="attach-preview-row chat-attach-preview" style="display: none;"></div>
                     <div id="chatJoinBar" class="join-bar-box" style="display: none;"></div>
                     <div id="chatInputBar" class="chat-input-bar">
-                        <input type="text" id="chatMessageInput" class="comment-input" placeholder="Написать сообщение..." maxlength="2000" onkeydown="if(event.key==='Enter') sendChatMessage()">
+                        <label class="faction-edit-btn attach-btn-label chat-attach-btn" title="Прикрепить фото или файл">
+                            📎
+                            <input type="file" multiple style="display: none;" onchange="handleChatAttachmentsSelected(this)">
+                        </label>
+                        <textarea id="chatMessageInput" class="comment-input chat-textarea-input" placeholder="Написать сообщение... (Shift+Enter — новая строка)" maxlength="2000" rows="1" onkeydown="handleChatInputKeydown(event)" oninput="autoResizeChatInput()"></textarea>
                         <button type="button" class="comment-send-btn" onclick="sendChatMessage()">Отправить</button>
                     </div>
                 </div>

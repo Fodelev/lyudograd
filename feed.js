@@ -7,6 +7,10 @@ if (!Array.isArray(posts)) posts = [];
 
 let openCommentBoxes = {};
 let openPostReactionId = null;
+let pendingPostAttachments = [];
+let pendingCommentAttachments = {};
+let uploadingCommentFiles = {};
+let isUploadingPostFiles = false;
 
 const postReactionsList = ['❤️', '🔥', '😂', '👍', '👎', '💀'];
 
@@ -262,7 +266,90 @@ function renderPostPollHTML(post) {
         '</div>' +
         '</div>';
 }
+// ---------- ВЛОЖЕНИЯ ПОСТОВ И КОММЕНТАРИЕВ ----------
+function renderPostAttachPreview() {
+    const box = document.getElementById('postAttachPreview');
+    if (!box) return;
+    if (pendingPostAttachments.length === 0 && !isUploadingPostFiles) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+    }
+    box.style.display = 'flex';
+    let html = '';
+    pendingPostAttachments.forEach(function (a, idx) {
+        html += attachmentPreviewItemHTML(a, 'removePostAttachment(' + idx + ')');
+    });
+    if (isUploadingPostFiles) {
+        html += '<div class="attach-preview-item"><span>⏳ Загрузка файлов…</span></div>';
+    }
+    box.innerHTML = html;
+}
 
+function removePostAttachment(idx) {
+    pendingPostAttachments.splice(idx, 1);
+    renderPostAttachPreview();
+}
+
+async function handlePostAttachmentsSelected(input) {
+    const files = input && input.files ? Array.from(input.files) : [];
+    if (input) input.value = '';
+    if (files.length === 0) return;
+    if (!requireAuthForAction('🔐 Войдите, чтобы прикреплять файлы к постам.')) return;
+
+    isUploadingPostFiles = true;
+    renderPostAttachPreview();
+    await uploadAttachmentFiles(files, function (att) {
+        pendingPostAttachments.push(att);
+        renderPostAttachPreview();
+    });
+    isUploadingPostFiles = false;
+    renderPostAttachPreview();
+}
+
+function renderCommentAttachPreview(postId) {
+    const box = document.getElementById('commentAttachPreview-' + postId);
+    if (!box) return;
+    const list = Array.isArray(pendingCommentAttachments[postId]) ? pendingCommentAttachments[postId] : [];
+    const uploading = Boolean(uploadingCommentFiles[postId]);
+    if (list.length === 0 && !uploading) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+    }
+    box.style.display = 'flex';
+    let html = '';
+    list.forEach(function (a, idx) {
+        html += attachmentPreviewItemHTML(a, 'removeCommentAttachment(' + postId + ', ' + idx + ')');
+    });
+    if (uploading) html += '<div class="attach-preview-item"><span>⏳ Загрузка файлов…</span></div>';
+    box.innerHTML = html;
+}
+
+function removeCommentAttachment(postId, idx) {
+    const list = pendingCommentAttachments[postId];
+    if (!Array.isArray(list)) return;
+    list.splice(idx, 1);
+    renderCommentAttachPreview(postId);
+}
+
+async function handleCommentAttachmentsSelected(postId, input) {
+    const files = input && input.files ? Array.from(input.files) : [];
+    if (input) input.value = '';
+    if (files.length === 0) return;
+    if (!requireAuthForAction('🔐 Войдите, чтобы прикреплять файлы к комментариям.')) return;
+
+    if (!Array.isArray(pendingCommentAttachments[postId])) pendingCommentAttachments[postId] = [];
+    uploadingCommentFiles[postId] = true;
+    renderCommentAttachPreview(postId);
+    await uploadAttachmentFiles(files, function (att) {
+        if (!Array.isArray(pendingCommentAttachments[postId])) pendingCommentAttachments[postId] = [];
+        pendingCommentAttachments[postId].push(att);
+        renderCommentAttachPreview(postId);
+    });
+    uploadingCommentFiles[postId] = false;
+    renderCommentAttachPreview(postId);
+}
 // ---------- ОТРИСОВКА ЛЕНТЫ ----------
 function formatLocalPostTime(postObj) {
     const ts = postObj && (postObj.createdAt || (typeof postObj.id === 'number' && postObj.id > 1700000000000 ? postObj.id : null));
@@ -295,6 +382,7 @@ function renderPosts() {
     posts.forEach(function (post) {
         if (!post) return;
         if (!Array.isArray(post.comments)) post.comments = [];
+        if (!Array.isArray(post.attachments)) post.attachments = [];
         if (!post.userReactions || typeof post.userReactions !== 'object') {
             post.userReactions = {};
             if (post.liked) post.userReactions[currentUser.name] = '❤️';
@@ -349,7 +437,8 @@ function renderPosts() {
                             delCommentBtn +
                         '</div>' +
                     '</div>' +
-                    '<div class="comment-text">' + esc(c.text) + '</div>' +
+                    (c.text ? '<div class="comment-text">' + esc(c.text) + '</div>' : '') +
+                    renderAttachmentsHTML(c.attachments) +
                 '</div>';
         });
 
@@ -370,6 +459,7 @@ function renderPosts() {
                 '<span class="post-time">' + esc(formatLocalPostTime(post)) + '</span>' +
             '</div>' +
             (post.text ? '<div class="post-text">' + esc(post.text) + '</div>' : '') +
+            renderAttachmentsHTML(post.attachments) +
             renderPostPollHTML(post) +
             '<div class="post-footer">' +
                 '<div class="footer-left">' +
@@ -387,11 +477,16 @@ function renderPosts() {
                 '<div class="comment-form">' +
                     (isGuestUser()
                         ? '<button type="button" class="comment-guest-btn" onclick="openAuthModal(\'register\')">🔐 Войдите, чтобы оставить комментарий</button>'
-                        : '<input type="text" id="commentInput-' + post.id + '" class="comment-input" placeholder="Написать комментарий..." maxlength="1000" onkeydown="if(event.key===\'Enter\') addComment(' + post.id + ')">' +
+                        : '<label class="comment-attach-btn" title="Прикрепить фото или файл">📎<input type="file" multiple style="display:none;" onchange="handleCommentAttachmentsSelected(' + post.id + ', this)"></label>' +
+                          '<input type="text" id="commentInput-' + post.id + '" class="comment-input" placeholder="Написать комментарий..." maxlength="1000" onkeydown="if(event.key===\'Enter\') addComment(' + post.id + ')">' +
                           '<button type="button" class="comment-send-btn" onclick="addComment(' + post.id + ')">Отправить</button>') +
                 '</div>' +
+                '<div id="commentAttachPreview-' + post.id + '" class="attach-preview-row" style="display:none;"></div>' +
             '</div>';
         container.appendChild(postElement);
+        if (Array.isArray(pendingCommentAttachments[post.id]) && pendingCommentAttachments[post.id].length > 0) {
+            renderCommentAttachPreview(post.id);
+        }
     });
 }
 
@@ -426,20 +521,25 @@ function togglePostReaction(event, postId, emoji) {
 
 function createPost() {
     if (!canUserWrite()) return;
+    if (isUploadingPostFiles) {
+        toast('⏳ Файлы ещё загружаются, подождите пару секунд.', 'warn');
+        return;
+    }
     const textInput = document.getElementById('postTextInput');
     const text = textInput.value.trim();
     const pollData = collectPollDataFromBuilder();
+    const attachments = pendingPostAttachments.slice();
 
     if (pollData === 'INVALID') return;
-    if (!text && !pollData) {
-        toast('Напиши хоть что-нибудь в тексте поста!', 'error');
+    if (!text && !pollData && attachments.length === 0) {
+        toast('Напиши текст поста или прикрепи файл!', 'error');
         return;
     }
 
     const upravaCheck = document.getElementById('postAsUpravaCheckbox');
     const isUpravaPost = isDev() && upravaCheck && upravaCheck.checked;
     const postAuthorName = isUpravaPost ? 'Управа Людограда' : currentUser.name;
-    const finalText = text || (pollData && pollData.question ? '📊 ' + pollData.question : '📊 Опрос');
+    const finalText = text || (pollData && pollData.question ? '📊 ' + pollData.question : (pollData ? '📊 Опрос' : ''));
 
     posts.unshift({
         id: Date.now(),
@@ -447,6 +547,7 @@ function createPost() {
         isOfficial: isUpravaPost,
         faction: '',
         text: finalText,
+        attachments: attachments,
         time: nowTime(),
         createdAt: Date.now(),
         poll: pollData,
@@ -464,6 +565,8 @@ function createPost() {
 
     savePosts();
     textInput.value = '';
+    pendingPostAttachments = [];
+    renderPostAttachPreview();
     togglePollBuilder(false);
     if (upravaCheck) upravaCheck.checked = false;
     toggleCreator(false);
@@ -483,10 +586,15 @@ function toggleComments(postId) {
 
 function addComment(postId) {
     if (!canUserWrite()) return;
+    if (uploadingCommentFiles[postId]) {
+        toast('⏳ Файлы ещё загружаются, подождите пару секунд.', 'warn');
+        return;
+    }
     const input = document.getElementById('commentInput-' + postId);
     if (!input) return;
     const text = input.value.trim();
-    if (!text) return;
+    const attachments = Array.isArray(pendingCommentAttachments[postId]) ? pendingCommentAttachments[postId].slice() : [];
+    if (!text && attachments.length === 0) return;
 
     const post = posts.find(function (p) { return p.id === postId; });
     if (!post) return;
@@ -496,12 +604,15 @@ function addComment(postId) {
         id: Date.now(),
         author: currentUser.name,
         text: text,
+        attachments: attachments,
         time: nowTime(),
         createdAt: Date.now()
     });
 
+    pendingCommentAttachments[postId] = [];
     openCommentBoxes[postId] = true;
     savePosts();
+    renderCommentAttachPreview(postId);
 
     const newInput = document.getElementById('commentInput-' + postId);
     if (newInput) newInput.focus();
@@ -513,6 +624,7 @@ function deleteComment(postId, commentId) {
     const comment = post.comments.find(function (c) { return c.id === commentId; });
     if (!comment) return;
     if (comment.author !== currentUser.name && !hasAdminRole()) return;
+        if (typeof deleteAttachmentsFromCloud === 'function') deleteAttachmentsFromCloud(comment.attachments);
     post.comments = post.comments.filter(function (c) { return c.id !== commentId; });
     savePosts();
 }
@@ -528,9 +640,10 @@ function deletePost(id) {
             'Модератор <strong>' + esc(currentUser.name) + '</strong> удалил публикацию жителя <strong>' + esc(post.author) + '</strong>.',
             post.text);
     }
-
+    if (typeof deleteAttachmentsFromCloud === 'function') deleteAttachmentsFromCloud(post.attachments);
     posts = posts.filter(function (p) { return p.id !== id; });
     delete openCommentBoxes[id];
+    delete pendingCommentAttachments[id];
     if (openPostReactionId === id) openPostReactionId = null;
     savePosts();
 }
