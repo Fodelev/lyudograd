@@ -584,7 +584,7 @@ function renderCourtPage() {
 
         const b = bubbles[s.key];
         const bubbleHTML = (b && b.text && Number(b.expiresAt) > now)
-            ? '<div class="court-speech-bubble">' + esc(b.text) + '</div>'
+            ? '<div class="court-speech-bubble" data-expires="' + Number(b.expiresAt) + '">' + esc(b.text) + '</div>'
             : '';
 
         seatsHTML +=
@@ -687,13 +687,16 @@ function renderCourtPage() {
         '</div>';
 }
 
-// Автоочистка исчезнувших облачков реплик каждые 2 секунды
+// Точечная очистка истекших облачков реплик без перерисовки сцены и аватарок
 setInterval(function () {
-    const cp = document.getElementById('court');
-    if (!cp || !cp.classList.contains('active')) return;
-    const activeBubbles = document.querySelectorAll('.court-speech-bubble');
-    if (activeBubbles.length > 0) renderCourtPage();
-}, 2000);
+    const now = Date.now();
+    document.querySelectorAll('.court-speech-bubble[data-expires]').forEach(function (el) {
+        if (now >= Number(el.getAttribute('data-expires'))) {
+            el.remove();
+        }
+    });
+}, 1000);
+
 
 if (typeof openTab === 'function') {
     const origOpenTabCourt = openTab;
