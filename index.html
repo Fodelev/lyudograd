@@ -33,6 +33,7 @@
             <span class="icon">💡</span><span>Предложения</span>
         <button class="tab-btn" data-tab="economy" onclick="openTab('economy', this)"><span class="icon">🪙</span> Казна и Банк</button>
         <button class="tab-btn" data-tab="shop" onclick="openTab('shop', this)"><span class="icon">🏪</span> Городская Лавка</button>
+        <button class="tab-btn" data-tab="court" onclick="openTab('court', this)"><span class="icon">⚖️</span> Городской Суд</button>
         </button>
         <button id="adminNavBtn" class="tab-btn tab-btn-admin" data-tab="adminPanel" style="display: none;" onclick="openTab('adminPanel', this); renderAdminPanel();">
             <span class="icon">🛡️</span><span>Админ-панель</span>
@@ -365,6 +366,43 @@
         </div>
     </div>
     </div>
+        <!-- ГОРОДСКОЙ СУД -->
+        <div id="court" class="page">
+            <div class="header-card">
+                <div>
+                    <h2>⚖️ Верховный Суд Людограда</h2>
+                    <div class="muted-text" style="margin-top:3px;">Верховный Судья: <span id="courtCurrentJudgeLabel">Не назначен</span></div>
+                </div>
+                <button type="button" class="publish-btn" onclick="openSubmitClaimModal()">📜 Подать иск</button>
+            </div>
+
+            <!-- Панель назначения судьи (Dev / Admin) -->
+            <div id="courtStaffAssignBox" class="dev-backup-panel" style="display:none; align-items:center; justify-content:space-between;">
+                <div class="dev-backup-info">
+                    <strong>👑 Назначение Верховного Судьи (Управа)</strong>
+                    <div>Выберите гражданина, который будет вести дела и выносить приговоры</div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <select id="courtAssignJudgeSelect" class="admin-select"></select>
+                    <button type="button" class="publish-btn action-sm" onclick="assignSupremeJudge()">Назначить</button>
+                </div>
+            </div>
+
+            <!-- Канцелярия Верховного Судьи (только для Судьи и Dev) -->
+            <div id="courtJudgePanelBox" class="dev-backup-panel" style="display:none; flex-direction:column; align-items:stretch;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <strong style="color:var(--gold);font-size:14px;">🏛️ Канцелярия Судьи (Входящие иски)</strong>
+                    <button type="button" class="faction-edit-btn action-sm" style="border-color:rgba(251,191,36,.5);color:var(--gold);" onclick="openCreateCaseModal(null)">➕ Назначить суд без иска</button>
+                </div>
+                <div id="courtClaimsQueueList" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
+            </div>
+
+            <!-- Список назначенных и прошедших дел -->
+            <div id="courtCasesListBar" class="sug-filter-group" style="margin-bottom:16px;"></div>
+
+            <!-- Зал заседаний со сценой и чатом -->
+            <div id="courtActiveStageArea"></div>
+        </div>
 
         <div id="adminPanel" class="page">
             <div class="feed-header">
@@ -700,8 +738,111 @@
             <button type="button" class="publish-btn" style="width:100%;" onclick="submitGroshiTransfer()">Отправить гроши</button>
         </div>
     </div>
+    <!-- МОДАЛКА ПОДАЧИ ИСКА (ГРАЖДАНЕ) -->
+    <div id="courtClaimModal" class="modal-overlay" onclick="closeSubmitClaimModal()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <div class="creator-top">
+                <strong class="modal-title" style="color:var(--gold);">📜 Подать иск в суд</strong>
+                <button type="button" class="close-creator-btn" onclick="closeSubmitClaimModal()">✕</button>
+            </div>
+            <div class="modal-subtitle">Заявление поступит лично Верховному Судье. Подача бесплатна.</div>
+            <div>
+                <label class="field-label">Обвиняемый (ответчик):</label>
+                <select id="claimAccusedSelect"></select>
+            </div>
+            <div>
+                <label class="field-label">Суть претензии и доказательства:</label>
+                <textarea id="claimDescInput" rows="4" placeholder="Опишите нарушение, приложите цитаты или ссылки..." maxlength="1500"></textarea>
+            </div>
+            <div>
+                <label class="field-label">Желаемый штраф в грошах (на усмотрение суда):</label>
+                <input type="number" id="claimFineInput" value="50" min="0">
+            </div>
+            <button type="button" class="publish-btn" style="width:100%;" onclick="submitCourtClaim()">Отправить иск в канцелярию</button>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА СОЗДАНИЯ / НАЗНАЧЕНИЯ ДЕЛА (СУДЬЯ) -->
+    <div id="courtCreateCaseModal" class="modal-overlay" onclick="closeCreateCaseModal()">
+        <div class="modal-box" style="max-width:540px;" onclick="event.stopPropagation()">
+            <div class="creator-top">
+                <strong id="courtCaseModalTitle" class="modal-title" style="color:var(--gold);">⚖️ Назначить судебное дело</strong>
+                <button type="button" class="close-creator-btn" onclick="closeCreateCaseModal()">✕</button>
+            </div>
+            <div>
+                <label class="field-label">Название процесса:</label>
+                <input type="text" id="caseTitleInput" placeholder="Например: Дело о краже мемов с площади" maxlength="100">
+            </div>
+            <div>
+                <label class="field-label">Дата и время заседания:</label>
+                <input type="datetime-local" id="caseScheduleInput" style="width:100%;background:var(--input);border:1px solid var(--border-2);color:var(--text);padding:10px 12px;border-radius:10px;font-family:inherit;font-size:14px;">
+            </div>
+            <div>
+                <label class="field-label">Фабула и описание дела:</label>
+                <textarea id="caseDescInput" rows="3" placeholder="Суть обвинения..." maxlength="1500"></textarea>
+            </div>
+            <div class="creator-row">
+                <div>
+                    <label class="field-label">💔 Потерпевший (Истец):</label>
+                    <select id="caseVictimSelect"></select>
+                </div>
+                <div>
+                    <label class="field-label">⛓️ Обвиняемый:</label>
+                    <select id="caseAccusedSelect"></select>
+                </div>
+            </div>
+            <div class="creator-row">
+                <div>
+                    <label class="field-label">🗡️ Прокурор:</label>
+                    <select id="caseProsecutorSelect"></select>
+                </div>
+                <div>
+                    <label class="field-label">🛡️ Адвокат:</label>
+                    <select id="caseDefenderSelect"></select>
+                </div>
+            </div>
+            <button type="button" class="publish-btn" style="width:100%;" onclick="submitCreateCourtCase()">Утвердить и открыть дело</button>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА ВЫНЕСЕНИЯ ПРИГОВОРА (СУДЬЯ) -->
+    <div id="courtVerdictModal" class="modal-overlay" onclick="closeVerdictModal()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <div class="creator-top">
+                <strong class="modal-title" style="color:var(--gold);">🔨 Оглашение приговора</strong>
+                <button type="button" class="close-creator-btn" onclick="closeVerdictModal()">✕</button>
+            </div>
+            <input type="hidden" id="verdictCaseIdInput">
+            <div>
+                <label class="field-label">Решение суда:</label>
+                <select id="verdictOutcomeSelect" onchange="toggleVerdictFineFields()">
+                    <option value="guilty">🔨 ВИНОВЕН</option>
+                    <option value="innocent">🕊️ ОПРАВДАН</option>
+                </select>
+            </div>
+            <div>
+                <label class="field-label">Краткая резолюция (обоснование приговора):</label>
+                <textarea id="verdictResolutionInput" rows="3" placeholder="Оскорбления очевидны / Вина не доказана..." maxlength="400"></textarea>
+            </div>
+            <div id="verdictFineFieldsBox" style="display:flex;flex-direction:column;gap:10px;">
+                <div>
+                    <label class="field-label">Сумма штрафа (в грошах, 0 — без штрафа):</label>
+                    <input type="number" id="verdictFineAmountInput" value="50" min="0">
+                </div>
+                <div>
+                    <label class="field-label">Куда направить взысканные гроши:</label>
+                    <select id="verdictFineTargetSelect">
+                        <option value="victim">💸 В кошелёк потерпевшему (истцу)</option>
+                        <option value="burn">🏛️ В пользу города (списать в небытие)</option>
+                    </select>
+                </div>
+            </div>
+            <button type="button" class="ban-btn" style="width:100%;text-align:center;padding:11px;" onclick="submitCourtVerdict()">Огласить приговор и закрыть дело</button>
+        </div>
+    </div>
 
     <script src="economy.js"></script>
     <script src="shop.js"></script>
+    <script src="court.js"></script>
     <script src="cloud.js"></script>
 </body>
