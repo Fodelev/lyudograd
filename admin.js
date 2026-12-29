@@ -448,7 +448,7 @@ function renderAdminSuggestionsTab() {
                     '<option value="done"' + (s.status === 'done' ? ' selected' : '') + '>Исполнено</option>' +
                     '<option value="rejected"' + (s.status === 'rejected' ? ' selected' : '') + '>Отклонено</option>' +
                 '</select>' +
-                '<input type="text" id="adminSugRes-' + s.id + '" class="comment-input" placeholder="Текст резолюции Управы (необязательно)..." maxlength="300" value="' + esc(s.resolution || '') + '">' +
+                '<input type="text" id="adminSugRes-' + s.id + '" class="comment-input" placeholder="Текст резолюции Управы (необязательно)..." value="' + esc(s.resolution || '') + '">' +
                 '<button type="button" class="publish-btn" style="padding:9px 14px;" onclick="saveSuggestionVerdict(' + s.id + ')">Сохранить</button>' +
                 delBtnHTML +
             '</div>';
