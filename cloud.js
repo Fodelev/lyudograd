@@ -88,6 +88,7 @@ const CLOUD_STATE_KEYS = {
     rp_admin_logs: 'logs',
     rp_guestbook: 'guestbook',
     rp_economy: 'economy',
+    rp_shop: 'shop',
     rp_my_dummies: 'dummies'
 };
 
@@ -151,7 +152,18 @@ function applyCloudStateRow(key, data, force) {
         }
         return;
     }
-
+    if (key === 'shop' && data && typeof data === 'object' && !Array.isArray(data)) {
+        if (typeof shopState !== 'undefined' && JSON.stringify(shopState) !== JSON.stringify(data)) {
+            shopState = Object.assign({ titles: {}, frames: {}, pinnedPost: null }, data);
+            writeLocalState('rp_shop', shopState);
+            if (typeof renderPosts === 'function') renderPosts();
+            if (typeof renderChats === 'function') renderChats();
+            if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+            const sp = document.getElementById('shop');
+            if (sp && sp.classList.contains('active') && typeof renderShopPage === 'function') renderShopPage();
+        }
+        return;
+    }
     if (!Array.isArray(data)) return;
     if (!force && statePushInFlight[key]) return;
 

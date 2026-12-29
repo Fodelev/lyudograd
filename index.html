@@ -32,6 +32,7 @@
         <button class="tab-btn" data-tab="suggestions" onclick="openTab('suggestions', this); renderSuggestions();">
             <span class="icon">💡</span><span>Предложения</span>
         <button class="tab-btn" data-tab="economy" onclick="openTab('economy', this)"><span class="icon">🪙</span> Казна и Банк</button>
+        <button class="tab-btn" data-tab="shop" onclick="openTab('shop', this)"><span class="icon">🏪</span> Городская Лавка</button>
         </button>
         <button id="adminNavBtn" class="tab-btn tab-btn-admin" data-tab="adminPanel" style="display: none;" onclick="openTab('adminPanel', this); renderAdminPanel();">
             <span class="icon">🛡️</span><span>Админ-панель</span>
@@ -306,6 +307,65 @@
                 </div>
             </div>
         </div>
+        <!-- ГОРОДСКАЯ ЛАВКА -->
+        <div id="shop" class="page">
+            <div class="header-card">
+                <h2>🏪 Городская Лавка Людограда</h2>
+                <div class="econ-bal-pill" style="font-size:14px;padding:6px 14px;">Баланс: <span id="shopMyBalanceBadge">0 🪙</span></div>
+            </div>
+
+            <div class="shop-active-bar">
+                <span class="econ-hero-label" style="margin-right:8px;">ВАШИ АТРИБУТЫ:</span>
+                <div id="shopMyActiveItems" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"></div>
+            </div>
+
+            <div class="shop-grid">
+                <!-- ЛОТ 1: КАСТОМНЫЙ ТИТУЛ (САМЫЙ ДОРОГОЙ) -->
+                <div class="shop-item-card featured">
+                    <div class="shop-item-top">
+                        <span class="shop-item-icon">🏷️</span>
+                        <span class="shop-price-tag">400 🪙</span>
+                    </div>
+                    <h3 class="shop-item-title">Персональный титул-бейдж</h3>
+                    <p class="shop-item-desc">Уникальная неоновая плашка рядом с вашим ником во всех постах, беседах и паспорте (до 22 символов). Запрещёнка конфискуется Управой без возврата грошей.</p>
+                    <div class="creator-row" style="margin-top:auto;">
+                        <input type="text" id="shopTitleTextInput" placeholder="Текст титула (напр. Мажор)" maxlength="22">
+                        <input type="color" id="shopTitleColorInput" value="#a855f7" title="Цвет титула">
+                    </div>
+                    <button type="button" class="publish-btn" style="width:100%;margin-top:6px;" onclick="buyCustomTitle()">Купить за 400 🪙</button>
+                </div>
+
+                <!-- ЛОТ 2: ЦВЕТНАЯ РАМКА АВАТАРКИ -->
+                <div class="shop-item-card">
+                    <div class="shop-item-top">
+                        <span class="shop-item-icon">💫</span>
+                        <span class="shop-price-tag">180 🪙</span>
+                    </div>
+                    <h3 class="shop-item-title">Неоновая рамка аватара</h3>
+                    <p class="shop-item-desc">Светящееся цветное кольцо вокруг вашей аватарки в паспорте, на Площади и в чатах.</p>
+                    <div class="color-picker-row" style="margin-top:auto;">
+                        <label for="shopFrameColorInput">Выберите цвет свечения:</label>
+                        <input type="color" id="shopFrameColorInput" value="#38bdf8">
+                    </div>
+                    <button type="button" class="publish-btn" style="width:100%;margin-top:6px;" onclick="buyAvatarFrame()">Купить за 180 🪙</button>
+                </div>
+
+                <!-- ЛОТ 3: ЗАКРЕП ПОСТА НА 24 ЧАСА -->
+                <div class="shop-item-card">
+                    <div class="shop-item-top">
+                        <span class="shop-item-icon">📌</span>
+                        <span class="shop-price-tag">250 🪙</span>
+                    </div>
+                    <h3 class="shop-item-title">Закреп поста на 24 часа</h3>
+                    <p class="shop-item-desc">Поднимает выбранный вами пост в самый верх Общей площади ровно на сутки. Доступен только 1 слот на весь город одновременно.</p>
+                    <div id="shopPinSlotStatus" class="shop-pin-status"></div>
+                    <select id="shopPinPostSelect" style="margin-top:auto;"></select>
+                    <button type="button" id="shopBuyPinBtn" class="publish-btn" style="width:100%;margin-top:6px;" onclick="buyPinPost24h()">Купить за 250 🪙</button>
+            </div>
+        </div>
+    </div>
+    </div>
+
         <div id="adminPanel" class="page">
             <div class="feed-header">
                 <h2>🛡️ Админ-панель Людограда</h2>
@@ -642,5 +702,6 @@
     </div>
 
     <script src="economy.js"></script>
+    <script src="shop.js"></script>
 </body>
 </html>
