@@ -87,6 +87,7 @@ const CLOUD_STATE_KEYS = {
     rp_reports: 'reports',
     rp_admin_logs: 'logs',
     rp_guestbook: 'guestbook',
+    rp_economy: 'economy',
     rp_my_dummies: 'dummies'
 };
 
@@ -140,6 +141,17 @@ function applyCloudStateRow(key, data, force) {
         mergeDummiesFromCloud(data);
         return;
     }
+    if (key === 'economy' && data && typeof data === 'object' && !Array.isArray(data)) {
+        if (typeof economyState !== 'undefined' && JSON.stringify(economyState) !== JSON.stringify(data)) {
+            economyState = Object.assign({ balances: {}, daily: {}, tx: [] }, data);
+            writeLocalState('rp_economy', economyState);
+            if (typeof renderWalletInProfileMenu === 'function') renderWalletInProfileMenu();
+            const ep = document.getElementById('economy');
+            if (ep && ep.classList.contains('active') && typeof renderEconomyPage === 'function') renderEconomyPage();
+        }
+        return;
+    }
+
     if (!Array.isArray(data)) return;
     if (!force && statePushInFlight[key]) return;
 

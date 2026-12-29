@@ -2475,3 +2475,100 @@ img[src="favicon.png"] { object-fit: contain !important; }
 .comment-attach-btn:hover { background: var(--panel-3); border-color: var(--accent); }
 .chat-attach-btn { width: 42px; height: 42px; justify-content: center; font-size: 17px; padding: 0 !important; flex-shrink: 0; }
 .chat-attach-preview { padding: 8px 18px 0; }
+/* ---------- ЭКОНОМИКА, КОШЕЛЁК И КАЗНА ---------- */
+.wallet-dropdown-card {
+    background: linear-gradient(135deg, rgba(251, 191, 36, .14), rgba(91, 124, 250, .1));
+    border: 1px solid rgba(251, 191, 36, .35);
+    border-radius: 11px;
+    padding: 10px 11px;
+    margin: 2px 2px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.wallet-top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wallet-label { font-size: 12px; color: var(--dim); font-weight: 700; }
+.wallet-amount { font-size: 15px; color: var(--gold); font-weight: 800; text-shadow: 0 0 12px rgba(251, 191, 36, .35); }
+.wallet-actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.wallet-mini-btn {
+    background: var(--panel-2);
+    border: 1px solid var(--border-2);
+    color: var(--text);
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .15s;
+    text-align: center;
+}
+.wallet-mini-btn:hover { background: var(--panel-3); border-color: var(--accent); }
+.wallet-mini-btn.primary { background: linear-gradient(135deg, var(--accent), #4f6ee6); border-color: transparent; color: #fff; }
+.wallet-mini-btn.glow { border-color: rgba(251, 191, 36, .65); color: var(--gold); background: rgba(251, 191, 36, .14); }
+
+#economy.page { max-width: 860px; }
+.econ-hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+.econ-hero-card {
+    background: linear-gradient(180deg, #171c28, #12151f);
+    border: 1px solid var(--border-2);
+    border-radius: var(--radius);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .25);
+}
+.econ-hero-label { font-size: 10.5px; letter-spacing: 1px; color: var(--mute); font-weight: 800; }
+.econ-hero-balance { font-size: 28px; font-weight: 800; color: var(--gold); text-shadow: 0 0 18px rgba(251, 191, 36, .3); }
+
+.econ-two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.econ-panel-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.econ-panel-title { margin: 0 0 4px; font-size: 15px; color: #fff; }
+.econ-rich-list, .econ-tx-list { display: flex; flex-direction: column; gap: 7px; max-height: 440px; overflow-y: auto; }
+.econ-rich-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 8px 11px;
+}
+.econ-rich-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.econ-rank-badge { font-size: 13px; font-weight: 800; color: var(--dim); min-width: 24px; }
+.econ-rich-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.econ-bal-pill {
+    background: rgba(251, 191, 36, .12);
+    border: 1px solid rgba(251, 191, 36, .35);
+    color: var(--gold);
+    font-size: 12px;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+.econ-tx-row {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 9px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+}
+.econ-tx-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--text); }
+.econ-tx-amount { color: var(--gold); font-weight: 800; flex-shrink: 0; }
+.econ-tx-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--mute); }
+
+@media (max-width: 760px) {
+    .econ-hero-grid, .econ-two-cols { grid-template-columns: 1fr; }
+}

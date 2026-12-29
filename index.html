@@ -31,6 +31,7 @@
         </button>
         <button class="tab-btn" data-tab="suggestions" onclick="openTab('suggestions', this); renderSuggestions();">
             <span class="icon">💡</span><span>Предложения</span>
+        <button class="tab-btn" data-tab="economy" onclick="openTab('economy', this)"><span class="icon">🪙</span> Казна и Банк</button>
         </button>
         <button id="adminNavBtn" class="tab-btn tab-btn-admin" data-tab="adminPanel" style="display: none;" onclick="openTab('adminPanel', this); renderAdminPanel();">
             <span class="icon">🛡️</span><span>Админ-панель</span>
@@ -261,6 +262,50 @@
         </div>
 
         <!-- ===== АДМИН-ПАНЕЛЬ ===== -->
+                 <!-- КАЗНА И БАНК -->
+        <div id="economy" class="page">
+            <div class="header-card">
+                <h2>🪙 Казна и Банк Людограда</h2>
+                <button type="button" class="publish-btn" onclick="openTransferModal()">💸 Перевести гроши</button>
+            </div>
+
+            <div class="econ-hero-grid">
+                <div class="econ-hero-card">
+                    <span class="econ-hero-label">ВАШ КОШЕЛЁК</span>
+                    <div id="econMyBalanceValue" class="econ-hero-balance">50 🪙</div>
+                    <div class="muted-text">Начисляются за посты (+15), комменты (+5) и общение (+2)</div>
+                </div>
+                <div class="econ-hero-card">
+                    <span class="econ-hero-label">ГОРОДСКОЕ ПОСОБИЕ</span>
+                    <button type="button" id="econDailyClaimBtn" class="publish-btn" style="align-self:flex-start;margin-top:4px;" onclick="claimDailyGroshi()">🎁 Забрать пособие (+25 🪙)</button>
+                    <div id="econDailyHint" class="muted-text">Ежедневная выплата от Управы</div>
+                </div>
+            </div>
+
+            <div id="econDevTreasuryBox" class="dev-backup-panel" style="display:none; flex-direction:column; align-items:stretch;">
+                <strong style="color:var(--gold);font-size:14px;">👑 Казначейство Архитектора (Эмиссия / Конфискация)</strong>
+                <div class="creator-row" style="margin-top:6px;">
+                    <select id="devEconTargetSelect" class="admin-select"></select>
+                    <input type="number" id="devEconAmountInput" placeholder="Сумма в грошах" min="1">
+                    <input type="text" id="devEconReasonInput" placeholder="Причина (необязательно)">
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                    <button type="button" class="unban-btn" onclick="devEmitOrConfiscateGroshi(true)">➕ Начислить</button>
+                    <button type="button" class="ban-btn" onclick="devEmitOrConfiscateGroshi(false)">➖ Списать</button>
+                </div>
+            </div>
+
+            <div class="econ-two-cols">
+                <div class="econ-panel-box">
+                    <h3 class="econ-panel-title">🏆 Список Форбс Людограда</h3>
+                    <div id="econRichList" class="econ-rich-list"></div>
+                </div>
+                <div class="econ-panel-box">
+                    <h3 class="econ-panel-title">📜 Последние транзакции</h3>
+                    <div id="econTxList" class="econ-tx-list"></div>
+                </div>
+            </div>
+        </div>
         <div id="adminPanel" class="page">
             <div class="feed-header">
                 <h2>🛡️ Админ-панель Людограда</h2>
@@ -572,5 +617,30 @@
         </div>
     </div>
 </div>
+    <!-- МОДАЛКА ПЕРЕВОДА ГРОШЕЙ -->
+    <div id="transferGroshiModal" class="modal-overlay" onclick="closeTransferModal()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <div class="creator-top">
+                <strong class="modal-title" style="color:var(--gold);">💸 Перевод грошей</strong>
+                <button type="button" class="close-creator-btn" onclick="closeTransferModal()">✕</button>
+            </div>
+            <div class="modal-subtitle">Доступно в кошельке: <strong id="transferMyBalanceLabel" style="color:var(--gold);">0 🪙</strong></div>
+            <div>
+                <label class="field-label">Кому перевести:</label>
+                <select id="transferRecipientSelect"></select>
+            </div>
+            <div>
+                <label class="field-label">Сумма (в грошах):</label>
+                <input type="number" id="transferAmountInput" placeholder="Например: 20" min="1">
+            </div>
+            <div>
+                <label class="field-label">Комментарий к переводу (необязательно):</label>
+                <input type="text" id="transferNoteInput" placeholder="За помощь / на развитие движения..." maxlength="100">
+            </div>
+            <button type="button" class="publish-btn" style="width:100%;" onclick="submitGroshiTransfer()">Отправить гроши</button>
+        </div>
+    </div>
+
+    <script src="economy.js"></script>
 </body>
 </html>
