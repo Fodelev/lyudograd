@@ -88,6 +88,25 @@ function devRemoveUserTitle(targetName) {
     }
     toast('Титул удалён без возврата средств.', 'warn');
 }
+function removeMyCustomTitle() {
+    if (!requireAuthForAction('🔐 Войдите в аккаунт.')) return;
+    if (!shopState.titles[currentUser.name]) return;
+    if (!confirm('Снять и удалить свой титул? Потраченные гроши не возвращаются!')) return;
+
+    delete shopState.titles[currentUser.name];
+    saveShopState();
+    toast('Титул удалён.', 'info');
+}
+
+function removeMyAvatarFrame() {
+    if (!requireAuthForAction('🔐 Войдите в аккаунт.')) return;
+    if (!shopState.frames[currentUser.name]) return;
+    if (!confirm('Снять и удалить неоновую рамку аватара? Потраченные гроши не возвращаются!')) return;
+
+    delete shopState.frames[currentUser.name];
+    saveShopState();
+    toast('Неоновая рамка удалена.', 'info');
+}
 function buyAvatarFrame() {
     if (!requireAuthForAction('🔐 Войдите, чтобы покупать товары в лавке.')) return;
     const colorInp = document.getElementById('shopFrameColorInput');
@@ -181,12 +200,19 @@ function renderShopPage() {
             const myFrame = shopState.frames[currentUser.name];
             let itemsHTML = '';
             if (myTitle) {
-                itemsHTML += '<span class="shop-custom-title" style="color:' + esc(myTitle.color) + ';border-color:' + esc(myTitle.color) + ';background:' + esc(myTitle.color) + '1a;">' + esc(myTitle.text) + '</span>';
+                itemsHTML += '<span class="shop-custom-title" style="color:' + esc(myTitle.color) + ';border-color:' + esc(myTitle.color) + ';background:' + esc(myTitle.color) + '1a;display:inline-flex;align-items:center;gap:6px;">' +
+                    esc(myTitle.text) +
+                    '<button type="button" onclick="removeMyCustomTitle()" title="Снять титул (без возврата грошей)" style="background:none;border:none;color:inherit;cursor:pointer;font-size:11px;padding:0;line-height:1;opacity:0.8;">✕</button>' +
+                '</span>';
             }
             if (myFrame) {
-                itemsHTML += '<span class="faction-badge" style="color:' + esc(myFrame) + ';border-color:' + esc(myFrame) + ';">💫 Рамка аватара активна</span>';
+                itemsHTML += '<span class="faction-badge" style="color:' + esc(myFrame) + ';border-color:' + esc(myFrame) + ';display:inline-flex;align-items:center;gap:6px;">' +
+                    '💫 Рамка аватара активна' +
+                    '<button type="button" onclick="removeMyAvatarFrame()" title="Снять рамку (без возврата грошей)" style="background:none;border:none;color:inherit;cursor:pointer;font-size:11px;padding:0;line-height:1;opacity:0.8;">✕</button>' +
+                '</span>';
             }
             myItemsBox.innerHTML = itemsHTML || '<div class="muted-text">У вас пока нет активных покупок из лавки.</div>';
+
         }
     }
 
@@ -251,7 +277,7 @@ if (typeof renderAvatarHTML === 'function') {
         let html = origRenderAvatarShop(authorName, isSmall);
         const frameCol = shopState && shopState.frames && shopState.frames[authorName];
         if (frameCol && /^#[0-9a-fA-F]{3,8}$/.test(frameCol) && authorName !== 'Управа Людограда') {
-            html = html.replace('class="mini-avatar', 'style="border:2px solid ' + frameCol + ';box-shadow:0 0 10px ' + frameCol + '88;" class="mini-avatar');
+            html = html.replace('class="mini-avatar', 'style="border-color:' + frameCol + ';box-shadow:0 0 0 1.5px ' + frameCol + ', 0 0 10px ' + frameCol + '99;" class="mini-avatar');
         }
         return html;
     };
@@ -331,3 +357,8 @@ if (typeof openTab === 'function') {
         if (tabName === 'shop') renderShopPage();
     };
 }
+if (typeof renderPosts === 'function') renderPosts();
+if (typeof renderChats === 'function') renderChats();
+if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+const activeProfilePage = document.getElementById('profile');
+if (activeProfilePage && activeProfilePage.classList.contains('active') && typeof renderProfile === 'function') renderProfile();
