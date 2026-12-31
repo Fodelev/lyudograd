@@ -128,34 +128,48 @@ if (typeof calculateUserInfluence === 'function') {
     };
 }
 
-// ---------- ОТСЛЕЖИВАНИЕ ДЕЙСТВИЙ ИГРОКА ----------
-if (typeof addComment === 'function') {
-    const origAddCommentQuests = addComment;
-    addComment = function (postId) {
-        const post = Array.isArray(posts) ? posts.find(function (p) { return p && p.id === postId; }) : null;
-        const before = post && Array.isArray(post.comments) ? post.comments.length : 0;
-        origAddCommentQuests(postId);
-        const after = post && Array.isArray(post.comments) ? post.comments.length : 0;
-        if (after > before) advanceDailyQuest('comments', 1);
-    };
-}
+// ---------- ОТСЛЕЖИВАНИЕ ДЕЙСТВИЙ ИГРОКА (НАДЁЖНЫЙ ПЕРЕХВАТ КЛИКОВ) ----------
+document.addEventListener('click', function (e) {
+    if (isGuestUser()) return;
+    const target = e.target;
+    if (!target) return;
 
-if (typeof toggleReaction === 'function') {
-    const origToggleReactionQuests = toggleReaction;
-    toggleReaction = function (postId, emoji) {
-        origToggleReactionQuests(postId, emoji);
-        advanceDailyQuest('reacts', 1, postId);
-    };
-}
+    // 1. Клик по реакции на посте
+    const reactBtn = target.closest('.reaction-btn, [onclick*="Reaction"], [onclick*="reaction"], [onclick*="reactTo"]');
+    if (reactBtn) {
+        const card = reactBtn.closest('.post-card');
+        let postId = null;
+        if (card) {
+            const cBtn = card.querySelector('[onclick*="toggleComments("]');
+            const m = cBtn ? String(cBtn.getAttribute('onclick')).match(/toggleComments\((\d+)\)/) : null;
+            if (m) postId = Number(m[1]);
+        }
+        advanceDailyQuest('reacts', 1, postId || ('r_' + Date.now()));
+        return;
+    }
 
-if (typeof voteInPoll === 'function') {
-    const origVotePollQuests = voteInPoll;
-    voteInPoll = function (postId, optionIndex) {
-        origVotePollQuests(postId, optionIndex);
+    // 2. Голосование в опросе
+    const pollOpt = target.closest('.poll-option, [onclick*="vote"], [onclick*="Poll"]');
+    if (pollOpt && !pollOpt.id?.includes('togglePollBuilder')) {
         advanceDailyQuest('poll', 1);
-    };
-}
+        return;
+    }
 
+    // 3. Отправка комментария по кнопке
+    const commentSendBtn = target.closest('[onclick*="addComment("]');
+    if (commentSendBtn) {
+        setTimeout(function () { advanceDailyQuest('comments', 1); }, 100);
+    }
+}, true);
+
+// Отслеживание отправки комментария по клавише Enter
+document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || isGuestUser()) return;
+    const inp = e.target;
+    if (inp && inp.classList && inp.classList.contains('comment-input') && inp.value.trim()) {
+        setTimeout(function () { advanceDailyQuest('comments', 1); }, 100);
+    }
+}, true);
 // ---------- ВИДЖЕТ «ПОРУЧЕНИЯ УПРАВЫ» В ПРАВОЙ КОЛОНКЕ ПЛОЩАДИ ----------
 function renderDailyQuestsWidget() {
     const rightCol = document.querySelector('.feed-right-col');
