@@ -1,5 +1,5 @@
 /* =========================================================
-   ЛЮДОГРАД · ЕЖЕДНЕВНЫЕ ПОРУЧЕНИЯ УПРАВЫ (КВЕСТЫ)
+   ЛЮДОГРАД · ЕЖЕДНЕВНЫЕ ПОРУЧЕНИЯ УПРАВЫ (С ОБЛАЧНОЙ СИНХРОНИЗАЦИЕЙ)
    ========================================================= */
 
 const DAILY_QUESTS_LIST = [
@@ -7,6 +7,11 @@ const DAILY_QUESTS_LIST = [
     { id: 'poll',     icon: '📊', title: 'Проголосуй в опросе',   target: 1, rewardOv: 10, rewardGroshi: 15 },
     { id: 'reacts',   icon: '❤️', title: 'Оцени 5 постов',        target: 5, rewardOv: 10, rewardGroshi: 15 }
 ];
+
+let allDailyQuestsState = safeParse(localStorage.getItem('rp_quests')) || {};
+if (!allDailyQuestsState || typeof allDailyQuestsState !== 'object' || Array.isArray(allDailyQuestsState)) {
+    allDailyQuestsState = {};
+}
 
 function getTodayQuestKey() {
     const d = new Date();
@@ -16,9 +21,9 @@ function getTodayQuestKey() {
 function getMyDailyQuestData() {
     const today = getTodayQuestKey();
     const userKey = (!isGuestUser() && currentUser && currentUser.name) ? currentUser.name : 'guest';
-    const storageKey = 'rp_daily_quests_' + userKey;
 
-    let data = safeParse(localStorage.getItem(storageKey));
+    // Подхватываем старый локальный прогресс, если он был до облачной синхронизации
+    let data = allDailyQuestsState[userKey] || safeParse(localStorage.getItem('rp_daily_quests_' + userKey));
     if (!data || data.date !== today) {
         data = {
             date: today,
@@ -27,16 +32,25 @@ function getMyDailyQuestData() {
             bonusOv: Number(data && data.bonusOv) || 0,
             reactedPostIds: []
         };
-        localStorage.setItem(storageKey, JSON.stringify(data));
     }
     if (!data.progress) data.progress = { comments: 0, poll: 0, reacts: 0 };
     if (!data.claimed) data.claimed = {};
     if (!Array.isArray(data.reactedPostIds)) data.reactedPostIds = [];
-    return { storageKey: storageKey, data: data };
+
+    if (userKey !== 'guest') {
+        allDailyQuestsState[userKey] = data;
+    }
+    return { userKey: userKey, data: data };
 }
 
 function saveMyDailyQuestData(wrap) {
-    localStorage.setItem(wrap.storageKey, JSON.stringify(wrap.data));
+    if (wrap && wrap.userKey && wrap.userKey !== 'guest') {
+        allDailyQuestsState[wrap.userKey] = wrap.data;
+        localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
+        if (typeof pushStateToCloud === 'function') {
+            pushStateToCloud('quests', allDailyQuestsState);
+        }
+    }
     renderDailyQuestsWidget();
 }
 
@@ -68,25 +82,19 @@ function claimDailyQuestReward(questId) {
     if (!qDef) return;
 
     const cur = Number(wrap.data.progress[questId]) || 0;
-    if (cur < qDef.target) {
-        toast('Поручение ещё не выполнено!', 'warn');
-        return;
-    }
-    if (wrap.data.claimed[questId]) {
-        toast('Награда за это поручение уже получена сегодня.', 'info');
-        return;
-    }
+    if (cur < qDef.target) { toast('Поручение ещё не выполнено!', 'warn'); return; }
+    if (wrap.data.claimed[questId]) { toast('Награда уже получена сегодня.', 'info'); return; }
 
     wrap.data.claimed[questId] = true;
     wrap.data.bonusOv = (Number(wrap.data.bonusOv) || 0) + qDef.rewardOv;
     saveMyDailyQuestData(wrap);
 
-    // Сохраняем накопленные квестовые ОВ в профиль пользователя
     if (currentUser && usersRegistry[currentUser.name]) {
         usersRegistry[currentUser.name].questBonusOv = wrap.data.bonusOv;
         currentUser.questBonusOv = wrap.data.bonusOv;
         localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
         localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
+        if (typeof pushStateToCloud === 'function') pushStateToCloud('users_registry', usersRegistry);
     }
 
     if (typeof grantGroshi === 'function') {
@@ -100,7 +108,6 @@ function claimDailyQuestReward(questId) {
     toast('🎁 Награда получена: +' + qDef.rewardOv + ' ОВ и +' + qDef.rewardGroshi + ' 🪙!', 'success');
 }
 
-// Учитываем бонусные квестовые ОВ в общем рейтинге влияния игрока
 if (typeof calculateUserInfluence === 'function') {
     const origCalcInfluenceQuests = calculateUserInfluence;
     calculateUserInfluence = function (userName) {
@@ -108,8 +115,9 @@ if (typeof calculateUserInfluence === 'function') {
         if (!res || !userName) return res;
 
         let bonus = 0;
-        if (!isGuestUser() && currentUser && currentUser.name === userName) {
-            bonus = Number(getMyDailyQuestData().data.bonusOv) || 0;
+        const qRecord = allDailyQuestsState[userName];
+        if (qRecord && qRecord.bonusOv) {
+            bonus = Number(qRecord.bonusOv) || 0;
         } else if (usersRegistry[userName] && usersRegistry[userName].questBonusOv) {
             bonus = Number(usersRegistry[userName].questBonusOv) || 0;
         }
@@ -128,13 +136,11 @@ if (typeof calculateUserInfluence === 'function') {
     };
 }
 
-// ---------- ОТСЛЕЖИВАНИЕ ДЕЙСТВИЙ ИГРОКА (НАДЁЖНЫЙ ПЕРЕХВАТ КЛИКОВ) ----------
 document.addEventListener('click', function (e) {
     if (isGuestUser()) return;
     const target = e.target;
     if (!target) return;
 
-    // 1. Клик по реакции на посте
     const reactBtn = target.closest('.reaction-btn, [onclick*="Reaction"], [onclick*="reaction"], [onclick*="reactTo"]');
     if (reactBtn) {
         const card = reactBtn.closest('.post-card');
@@ -148,21 +154,18 @@ document.addEventListener('click', function (e) {
         return;
     }
 
-    // 2. Голосование в опросе
     const pollOpt = target.closest('.poll-option, [onclick*="vote"], [onclick*="Poll"]');
-    if (pollOpt && !pollOpt.id?.includes('togglePollBuilder')) {
+    if (pollOpt && !(pollOpt.id && pollOpt.id.includes('togglePollBuilder'))) {
         advanceDailyQuest('poll', 1);
         return;
     }
 
-    // 3. Отправка комментария по кнопке
     const commentSendBtn = target.closest('[onclick*="addComment("]');
     if (commentSendBtn) {
         setTimeout(function () { advanceDailyQuest('comments', 1); }, 100);
     }
 }, true);
 
-// Отслеживание отправки комментария по клавише Enter
 document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || isGuestUser()) return;
     const inp = e.target;
@@ -170,7 +173,7 @@ document.addEventListener('keydown', function (e) {
         setTimeout(function () { advanceDailyQuest('comments', 1); }, 100);
     }
 }, true);
-// ---------- ВИДЖЕТ «ПОРУЧЕНИЯ УПРАВЫ» В ПРАВОЙ КОЛОНКЕ ПЛОЩАДИ ----------
+
 function renderDailyQuestsWidget() {
     const rightCol = document.querySelector('.feed-right-col');
     if (!rightCol) return;
@@ -187,7 +190,7 @@ function renderDailyQuestsWidget() {
     if (isGuestUser()) {
         box.innerHTML =
             '<div class="online-widget-head">' +
-                '<div class="online-widget-title"><span>🎯 Поручения Управы</span></div>' +
+                '<div class="online-widget-title"><span>🎯 Ежедневные поручения</span></div>' +
             '</div>' +
             '<div class="muted-text" style="font-size:12.5px;line-height:1.45;">Войдите в паспорт, чтобы выполнять ежедневные задания и получать бонусные ОВ и гроши.</div>';
         return;

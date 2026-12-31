@@ -93,6 +93,7 @@ const CLOUD_STATE_KEYS = {
     rp_karma: 'karma',
     rp_workbooks: 'workbooks',
     rp_faction_hq: 'faction_hq',
+    rp_quests: 'quests',
     rp_my_dummies: 'dummies'
 };
 
@@ -226,6 +227,16 @@ function applyCloudStateRow(key, data, force) {
                 if (vp && wasNearBottom) vp.scrollTop = vp.scrollHeight;
             }
             if (typeof renderFactions === 'function') renderFactions();
+        }
+        return;
+    }
+    if (key === 'quests' && data && typeof data === 'object' && !Array.isArray(data)) {
+        if (!force && statePushInFlight['quests']) return;
+        if (typeof allDailyQuestsState !== 'undefined' && JSON.stringify(allDailyQuestsState) !== JSON.stringify(data)) {
+            allDailyQuestsState = Object.assign({}, data);
+            writeLocalState('rp_quests', allDailyQuestsState);
+            if (typeof renderDailyQuestsWidget === 'function') renderDailyQuestsWidget();
+            if (typeof renderPosts === 'function') renderPosts();
         }
         return;
     }
