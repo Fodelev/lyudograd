@@ -742,9 +742,7 @@ if (typeof renderPosts === 'function') {
                 return true;
             });
 
-            let recent = regular.filter(function (p) { return Number(p.id) >= dayAgo; });
-            let pool = recent.length > 0 ? recent : regular;
-
+            let pool = regular.slice();
             pool.sort(function (a, b) {
                 const diff = getPostHeatScore(b) - getPostHeatScore(a);
                 return diff !== 0 ? diff : (Number(b.id) - Number(a.id));
