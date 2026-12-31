@@ -1,5 +1,5 @@
 /* =========================================================
-   ЛЮДОГРАД · ЕЖЕДНЕВНЫЕ ПОРУЧЕНИЯ УПРАВЫ (ПРЯМАЯ СИНХРОНИЗАЦИЯ)
+   ЛЮДОГРАД · ЕЖЕДНЕВНЫЕ ПОРУЧЕНИЯ УПРАВЫ
    ========================================================= */
 
 const DAILY_QUESTS_LIST = [
@@ -13,95 +13,87 @@ if (!allDailyQuestsState || typeof allDailyQuestsState !== 'object' || Array.isA
     allDailyQuestsState = {};
 }
 
-let isQuestsSyncing = false;
-
 function getTodayQuestKey() {
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-async function syncQuestsWithSupabase(forcePushLocal) {
-    if (typeof sbClient === 'undefined' || !sbClient || isQuestsSyncing) return;
-    isQuestsSyncing = true;
-    try {
-        if (forcePushLocal) {
-            await sbClient.from('app_state').upsert({ key: 'quests', data: allDailyQuestsState }, { onConflict: 'key' });
-        } else {
-            const { data, error } = await sbClient.from('app_state').select('data').eq('key', 'quests').maybeSingle();
-            if (!error && data && data.data && typeof data.data === 'object') {
-                const remote = data.data;
-                const userKey = (!isGuestUser() && currentUser && currentUser.name) ? currentUser.name : null;
-                const today = getTodayQuestKey();
-
-                if (userKey && allDailyQuestsState[userKey] && allDailyQuestsState[userKey].date === today) {
-                    const loc = allDailyQuestsState[userKey];
-                    const rem = remote[userKey] && remote[userKey].date === today ? remote[userKey] : null;
-                    const locScore = (loc.progress?.comments || 0) + (loc.progress?.poll || 0) + (loc.progress?.reacts || 0) + Object.keys(loc.claimed || {}).length * 10;
-                    const remScore = rem ? ((rem.progress?.comments || 0) + (rem.progress?.poll || 0) + (rem.progress?.reacts || 0) + Object.keys(rem.claimed || {}).length * 10) : -1;
-
-                    if (locScore > remScore) {
-                        const merged = Object.assign({}, remote, { [userKey]: loc });
-                        allDailyQuestsState = merged;
-                        localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
-                        await sbClient.from('app_state').upsert({ key: 'quests', data: allDailyQuestsState }, { onConflict: 'key' });
-                        renderDailyQuestsWidget();
-                        return;
-                    }
-                }
-
-                if (JSON.stringify(allDailyQuestsState) !== JSON.stringify(remote)) {
-                    allDailyQuestsState = Object.assign({}, remote);
-                    localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
-                    renderDailyQuestsWidget();
-                    if (typeof renderPosts === 'function') renderPosts();
-                }
-            }
-        }
-    } catch (e) {
-        console.warn('syncQuestsWithSupabase:', e);
-    } finally {
-        isQuestsSyncing = false;
-    }
+function getQuestScoreForCompare(rec, today) {
+    if (!rec || rec.date !== today) return -1;
+    const p = rec.progress || {};
+    const c = rec.claimed || {};
+    return (Number(p.comments) || 0) + (Number(p.poll) || 0) + (Number(p.reacts) || 0) + (Object.keys(c).length * 20);
 }
+
 function getMyDailyQuestData() {
     const today = getTodayQuestKey();
     const userKey = (!isGuestUser() && currentUser && currentUser.name) ? currentUser.name : 'guest';
 
-    const cloudRec = allDailyQuestsState[userKey];
+    const regRec = (userKey !== 'guest' && usersRegistry[userKey] && usersRegistry[userKey].dailyQuests) ? usersRegistry[userKey].dailyQuests : null;
+    const cloudRec = allDailyQuestsState[userKey] || null;
     const legacyRec = safeParse(localStorage.getItem('rp_daily_quests_' + userKey));
-    let data = cloudRec || legacyRec;
 
-    if (!data || data.date !== today) {
-        const prevBonus = Math.max(
-            Number(cloudRec && cloudRec.bonusOv) || 0,
-            Number(legacyRec && legacyRec.bonusOv) || 0
-        );
-        data = {
-            date: today,
-            progress: { comments: 0, poll: 0, reacts: 0 },
-            claimed: {},
-            bonusOv: prevBonus,
-            reactedPostIds: []
-        };
-    }
+    let best = null;
+    let bestScore = -1;
+    [regRec, cloudRec, legacyRec].forEach(function (cand) {
+        const sc = getQuestScoreForCompare(cand, today);
+        if (sc > bestScore) {
+            bestScore = sc;
+            best = cand;
+        }
+    });
+
+    const prevBonus = Math.max(
+        Number(regRec && regRec.bonusOv) || 0,
+        Number(cloudRec && cloudRec.bonusOv) || 0,
+        Number(legacyRec && legacyRec.bonusOv) || 0,
+        Number(userKey !== 'guest' && usersRegistry[userKey] && usersRegistry[userKey].questBonusOv) || 0
+    );
+
+    let data = best ? JSON.parse(JSON.stringify(best)) : {
+        date: today,
+        progress: { comments: 0, poll: 0, reacts: 0 },
+        claimed: {},
+        bonusOv: prevBonus,
+        reactedPostIds: []
+    };
+
     if (!data.progress) data.progress = { comments: 0, poll: 0, reacts: 0 };
     if (!data.claimed) data.claimed = {};
     if (!Array.isArray(data.reactedPostIds)) data.reactedPostIds = [];
+    data.bonusOv = Math.max(Number(data.bonusOv) || 0, prevBonus);
 
-    if (userKey !== 'guest' && legacyRec && legacyRec.date === today && !cloudRec) {
-        allDailyQuestsState[userKey] = data;
-        localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
+    if (userKey !== 'guest' && usersRegistry[userKey]) {
+        const regScore = getQuestScoreForCompare(regRec, today);
+        if (bestScore > regScore) {
+            usersRegistry[userKey].dailyQuests = data;
+            usersRegistry[userKey].questBonusOv = data.bonusOv;
+            localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+            setTimeout(function () {
+                if (typeof pushStateToCloud === 'function') pushStateToCloud('users_registry', usersRegistry);
+            }, 600);
+        }
     }
 
     return { userKey: userKey, data: data };
 }
-
 function saveMyDailyQuestData(wrap) {
     if (wrap && wrap.userKey && wrap.userKey !== 'guest') {
         allDailyQuestsState[wrap.userKey] = wrap.data;
         localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
         localStorage.setItem('rp_daily_quests_' + wrap.userKey, JSON.stringify(wrap.data));
-        syncQuestsWithSupabase(true);
+
+        if (usersRegistry[wrap.userKey]) {
+            usersRegistry[wrap.userKey].dailyQuests = wrap.data;
+            usersRegistry[wrap.userKey].questBonusOv = wrap.data.bonusOv;
+            localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+            if (typeof pushStateToCloud === 'function') {
+                pushStateToCloud('users_registry', usersRegistry);
+            }
+        }
+        if (typeof pushStateToCloud === 'function') {
+            pushStateToCloud('quests', allDailyQuestsState);
+        }
     }
     renderDailyQuestsWidget();
 }
@@ -142,11 +134,8 @@ function claimDailyQuestReward(questId) {
     saveMyDailyQuestData(wrap);
 
     if (currentUser && usersRegistry[currentUser.name]) {
-        usersRegistry[currentUser.name].questBonusOv = wrap.data.bonusOv;
         currentUser.questBonusOv = wrap.data.bonusOv;
-        localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
         localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
-        if (typeof pushStateToCloud === 'function') pushStateToCloud('users_registry', usersRegistry);
     }
 
     if (typeof grantGroshi === 'function') {
@@ -166,13 +155,9 @@ if (typeof calculateUserInfluence === 'function') {
         const res = origCalcInfluenceQuests(userName);
         if (!res || !userName) return res;
 
-        let bonus = 0;
-        const qRecord = allDailyQuestsState[userName];
-        if (qRecord && qRecord.bonusOv) {
-            bonus = Number(qRecord.bonusOv) || 0;
-        } else if (usersRegistry[userName] && usersRegistry[userName].questBonusOv) {
-            bonus = Number(usersRegistry[userName].questBonusOv) || 0;
-        }
+        const regBonus = (usersRegistry[userName] && usersRegistry[userName].questBonusOv) ? Number(usersRegistry[userName].questBonusOv) : 0;
+        const stBonus = (allDailyQuestsState[userName] && allDailyQuestsState[userName].bonusOv) ? Number(allDailyQuestsState[userName].bonusOv) : 0;
+        const bonus = Math.max(regBonus, stBonus);
 
         if (bonus > 0) {
             res.points = (Number(res.points) || 0) + bonus;
@@ -320,5 +305,5 @@ function renderDailyQuestsWidget() {
 }
 
 renderDailyQuestsWidget();
-setTimeout(function () { syncQuestsWithSupabase(false); }, 1000);
-setInterval(function () { syncQuestsWithSupabase(false); }, 8000);
+setTimeout(renderDailyQuestsWidget, 1000);
+setInterval(renderDailyQuestsWidget, 4000);

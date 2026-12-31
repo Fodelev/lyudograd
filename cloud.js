@@ -2,7 +2,7 @@
    ЛЮДОГРАД · ОБЛАКО (SUPABASE: АВТОРИЗАЦИЯ И СИНХРОНИЗАЦИЯ)
    ========================================================= */
 
-const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_URL = 'https://anunjqlblynsfphznygg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_TLiIBHtxf24AhHo1-m2y-A_jXdaKlT1';
 
 let sbClient = null;
