@@ -571,3 +571,321 @@ if (typeof syncUpravaMembership === 'function') {
 }
 normalizeUpravaMembers();
 renderFactions();
+// --- АВАТАРКИ (ГЕРБЫ) ДЛЯ ДВИЖЕНИЙ ---
+function renderFactionEmblemHTML(f, sizePx) {
+    const size = sizePx || 44;
+    const col = /^#[0-9a-fA-F]{3,8}$/.test(f.color || '') ? f.color : '#5b7cfa';
+    const safeTitle = esc(f.title || 'Движение');
+
+    if (f.avatar) {
+        return '<div class="faction-emblem-circle" style="width:' + size + 'px;height:' + size + 'px;border-color:' + col + ';box-shadow:0 0 12px ' + col + '55;">' +
+            '<img src="' + esc(f.avatar) + '" alt="' + safeTitle + '">' +
+        '</div>';
+    }
+
+    return '';
+}
+
+function uploadFactionAvatar(factionId) {
+    if (!requireAuthForAction('🔐 Войдите в аккаунт.')) return;
+    const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === factionId; }) : null;
+    if (!f) return;
+
+    const canEdit = isDev() || (currentUser && currentUser.name === f.leader);
+    if (!canEdit) {
+        toast('Только лидер движения может менять герб!', 'error');
+        return;
+    }
+
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.onchange = function (e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 8 * 1024 * 1024) {
+            toast('Файл слишком большой (макс. 8 МБ).', 'error');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+            const img = new Image();
+            img.onload = async function () {
+                const canvas = document.createElement('canvas');
+                const targetSize = 256;
+                canvas.width = targetSize;
+                canvas.height = targetSize;
+                const ctx = canvas.getContext('2d');
+
+                const side = Math.min(img.width, img.height);
+                const sx = (img.width - side) / 2;
+                const sy = (img.height - side) / 2;
+                ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+
+                const dataUrl = canvas.toDataURL('image/webp', 0.85);
+                let finalUrl = dataUrl;
+
+                if (typeof uploadMediaToCloudStorage === 'function') {
+                    toast('⏳ Загружаем герб движения...', 'info');
+                    finalUrl = await uploadMediaToCloudStorage(dataUrl, 'factions');
+                }
+
+                f.avatar = finalUrl;
+                if (typeof saveFactions === 'function') {
+                    saveFactions();
+                } else {
+                    localStorage.setItem('rp_factions', JSON.stringify(factions));
+                    if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
+                }
+                if (typeof renderFactions === 'function') renderFactions();
+                toast('🛡️ Герб движения успешно обновлён!', 'success');
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    };
+    inp.click();
+}
+
+function removeFactionAvatar(factionId) {
+    const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === factionId; }) : null;
+    if (!f || !f.avatar) return;
+    const canEdit = isDev() || (currentUser && currentUser.name === f.leader);
+    if (!canEdit) return;
+    if (!confirm('Удалить герб движения «' + f.title + '»?')) return;
+
+    f.avatar = '';
+    if (typeof saveFactions === 'function') {
+        saveFactions();
+    } else {
+        localStorage.setItem('rp_factions', JSON.stringify(factions));
+        if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
+    }
+    if (typeof renderFactions === 'function') renderFactions();
+    toast('Герб движения удалён.', 'info');
+}
+
+// Встраиваем отображение герба и кнопку загрузки в карточки движений
+if (typeof renderFactions === 'function') {
+    const origRenderFactionsAvatar = renderFactions;
+    renderFactions = function () {
+        origRenderFactionsAvatar();
+
+        const container = document.getElementById('factionsContainer');
+        if (!container || !Array.isArray(factions)) return;
+
+        const cards = container.querySelectorAll('.faction-card');
+        cards.forEach(function (card, index) {
+            const f = factions[index];
+            if (!f) return;
+
+            // 1. Вставляем круглый герб слева от названия движения (только если загружен)
+            if (f.avatar && !card.querySelector('.faction-emblem-circle')) {
+                const topFlex = card.firstElementChild;
+                const leftInfo = topFlex ? topFlex.firstElementChild : null;
+                if (leftInfo && leftInfo.parentNode) {
+                    const rowWrap = document.createElement('div');
+                    rowWrap.style.cssText = 'display:flex;align-items:center;gap:12px;min-width:0;';
+                    rowWrap.innerHTML = renderFactionEmblemHTML(f, 46);
+                    leftInfo.parentNode.insertBefore(rowWrap, leftInfo);
+                    rowWrap.appendChild(leftInfo);
+                }
+            }
+
+            // 2. Добавляем кнопку «🖼️ Герб» рядом с кнопкой редактирования
+            const canEdit = !isGuestUser() && (isDev() || (currentUser && currentUser.name === f.leader));
+            if (canEdit && !card.querySelector('.faction-avatar-btn')) {
+                const editBtn = card.querySelector('.faction-edit-btn');
+                const targetBar = editBtn ? editBtn.parentElement : card;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'faction-edit-btn faction-avatar-btn';
+                btn.textContent = '🖼️ Герб';
+                btn.title = 'Загрузить аватарку / герб движения';
+                btn.onclick = function () { uploadFactionAvatar(f.id); };
+
+                if (editBtn) {
+                    targetBar.insertBefore(btn, editBtn);
+                } else {
+                    targetBar.appendChild(btn);
+                }
+
+                if (f.avatar) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'faction-leave-btn';
+                    delBtn.style.padding = '5px 8px';
+                    delBtn.textContent = '✕';
+                    delBtn.title = 'Сбросить герб';
+                    delBtn.onclick = function () { removeFactionAvatar(f.id); };
+                    targetBar.insertBefore(delBtn, btn.nextSibling);
+                }
+            }
+        });
+    };
+    renderFactions();
+}
+// --- ДИПЛОМАТИЯ МЕЖДУ ДВИЖЕНИЯМИ (СОЮЗНИКИ И ВРАГИ) ---
+let editingDiplomacyFactionId = null;
+
+function openFactionDiplomacyModal(factionId) {
+    if (!requireAuthForAction('🔐 Войдите в аккаунт.')) return;
+    const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === factionId; }) : null;
+    if (!f) return;
+
+    const canEdit = isDev() || (currentUser && currentUser.name === f.leader);
+    if (!canEdit) {
+        toast('Дипломатией управляет только лидер движения!', 'error');
+        return;
+    }
+
+    editingDiplomacyFactionId = factionId;
+    const titleEl = document.getElementById('diplomacyModalTitle');
+    if (titleEl) titleEl.textContent = '🌐 Дипломатия: «' + (f.name || f.title || 'Движение') + '»';
+
+    renderFactionDiplomacyList();
+    const modal = document.getElementById('factionDiplomacyModal');
+    if (modal) modal.classList.add('open');
+}
+
+function closeFactionDiplomacyModal() {
+    const modal = document.getElementById('factionDiplomacyModal');
+    if (modal) modal.classList.remove('open');
+    editingDiplomacyFactionId = null;
+}
+
+function setFactionRelation(sourceId, targetId, relationType) {
+    const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === sourceId; }) : null;
+    if (!f) return;
+
+    if (!Array.isArray(f.allies)) f.allies = [];
+    if (!Array.isArray(f.enemies)) f.enemies = [];
+
+    // Сначала убираем из обоих списков
+    f.allies = f.allies.filter(function (id) { return id !== targetId; });
+    f.enemies = f.enemies.filter(function (id) { return id !== targetId; });
+
+    if (relationType === 'ally') {
+        f.allies.push(targetId);
+    } else if (relationType === 'enemy') {
+        f.enemies.push(targetId);
+    }
+
+    if (typeof saveFactions === 'function') {
+        saveFactions();
+    } else {
+        localStorage.setItem('rp_factions', JSON.stringify(factions));
+        if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
+    }
+
+    renderFactionDiplomacyList();
+    if (typeof renderFactions === 'function') renderFactions();
+}
+
+function renderFactionDiplomacyList() {
+    const listEl = document.getElementById('diplomacyRelationsList');
+    if (!listEl || !editingDiplomacyFactionId || !Array.isArray(factions)) return;
+
+    const source = factions.find(function (x) { return x && x.id === editingDiplomacyFactionId; });
+    if (!source) return;
+
+    const allies = Array.isArray(source.allies) ? source.allies : [];
+    const enemies = Array.isArray(source.enemies) ? source.enemies : [];
+
+    const others = factions.filter(function (x) {
+        if (!x || x.id === source.id || x.isSystem) return false;
+        const n = x.name || x.title;
+        return Boolean(n && n !== 'Управа Людограда');
+    });
+
+    if (others.length === 0) {
+        listEl.innerHTML = '<div class="muted-text" style="padding:12px 0;">Других движений в городе пока нет.</div>';
+        return;
+    }
+
+    listEl.innerHTML = others.map(function (other) {
+        const oName = other.name || other.title || 'Движение';
+        const oCol = /^#[0-9a-fA-F]{3,8}$/.test(other.color || '') ? other.color : '#5b7cfa';
+        const isAlly = allies.includes(other.id);
+        const isEnemy = enemies.includes(other.id);
+        const isNeutral = !isAlly && !isEnemy;
+
+        return '<div class="diplomacy-target-row">' +
+            '<span class="faction-badge" style="color:' + esc(oCol) + ';border-color:' + esc(oCol) + '66;">🚩 ' + esc(oName) + '</span>' +
+            '<div class="diplomacy-btn-group">' +
+                '<button type="button" class="diplo-choice-btn' + (isNeutral ? ' active-neutral' : '') + '" onclick="setFactionRelation(' + source.id + ', ' + other.id + ', \'neutral\')" title="Нейтралитет">⚪</button>' +
+                '<button type="button" class="diplo-choice-btn' + (isAlly ? ' active-ally' : '') + '" onclick="setFactionRelation(' + source.id + ', ' + other.id + ', \'ally\')" title="Союзник">🤝 Союз</button>' +
+                '<button type="button" class="diplo-choice-btn' + (isEnemy ? ' active-enemy' : '') + '" onclick="setFactionRelation(' + source.id + ', ' + other.id + ', \'enemy\')" title="Враг">⚔️ Враг</button>' +
+            '</div>' +
+        '</div>';
+    }).join('');
+}
+
+// Встраиваем кнопку «🌐 Дипломатия» и плашки Союзников/Врагов в карточки движений
+if (typeof renderFactions === 'function') {
+    const origRenderFactionsDiplo = renderFactions;
+    renderFactions = function () {
+        origRenderFactionsDiplo();
+
+        const container = document.getElementById('factionsContainer');
+        if (!container || !Array.isArray(factions)) return;
+
+        const cards = container.querySelectorAll('.faction-card');
+        cards.forEach(function (card, index) {
+            const f = factions[index];
+            if (!f || f.isSystem) return;
+
+            // 1. Кнопка «🌐 Дипломатия» для лидера движения или Разработчика
+            const canEdit = !isGuestUser() && (isDev() || (currentUser && currentUser.name === f.leader));
+            if (canEdit && !card.querySelector('.faction-diplo-btn')) {
+                const editBtn = card.querySelector('.faction-edit-btn:not(.faction-avatar-btn)');
+                const targetBar = editBtn ? editBtn.parentElement : null;
+                if (targetBar) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'faction-edit-btn faction-diplo-btn';
+                    btn.textContent = '🌐 Дипломатия';
+                    btn.onclick = function () { openFactionDiplomacyModal(f.id); };
+                    targetBar.insertBefore(btn, editBtn);
+                }
+            }
+
+            // 2. Отображаем плашки союзников и врагов в карточке движения
+            const oldDiploBox = card.querySelector('.faction-diplo-summary');
+            if (oldDiploBox) oldDiploBox.remove();
+
+            const allyObjs = (Array.isArray(f.allies) ? f.allies : [])
+                .map(function (id) { return factions.find(function (x) { return x && x.id === id; }); })
+                .filter(Boolean);
+            const enemyObjs = (Array.isArray(f.enemies) ? f.enemies : [])
+                .map(function (id) { return factions.find(function (x) { return x && x.id === id; }); })
+                .filter(Boolean);
+
+            if (allyObjs.length > 0 || enemyObjs.length > 0) {
+                const box = document.createElement('div');
+                box.className = 'faction-diplo-summary';
+
+                if (allyObjs.length > 0) {
+                    const allyTags = allyObjs.map(function (a) {
+                        const c = /^#[0-9a-fA-F]{3,8}$/.test(a.color || '') ? a.color : '#4ade80';
+                        return '<span class="diplo-mini-tag ally" style="color:' + esc(c) + ';border-color:' + esc(c) + '55;">' + esc(a.name || a.title) + '</span>';
+                    }).join('');
+                    box.innerHTML += '<div class="diplo-line"><span class="diplo-line-label ally">🤝 Союзники:</span> ' + allyTags + '</div>';
+                }
+
+                if (enemyObjs.length > 0) {
+                    const enemyTags = enemyObjs.map(function (e) {
+                        const c = /^#[0-9a-fA-F]{3,8}$/.test(e.color || '') ? e.color : '#f87171';
+                        return '<span class="diplo-mini-tag enemy" style="color:' + esc(c) + ';border-color:' + esc(c) + '55;">' + esc(e.name || e.title) + '</span>';
+                    }).join('');
+                    box.innerHTML += '<div class="diplo-line"><span class="diplo-line-label enemy">⚔️ Враги:</span> ' + enemyTags + '</div>';
+                }
+
+                card.appendChild(box);
+            }
+        });
+    };
+    renderFactions();
+}

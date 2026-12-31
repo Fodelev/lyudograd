@@ -112,6 +112,10 @@
                                 <input type="file" multiple style="display: none;" onchange="handlePostAttachmentsSelected(this)">
                             </label>
                             <button type="button" id="togglePollBuilderBtn" class="faction-edit-btn" onclick="togglePollBuilder()">📊 Прикрепить опрос</button>
+                        <select id="postAsFactionSelect" style="display:none; background:var(--panel-2); border:1px solid var(--border-2); color:var(--text); padding:6px 10px; border-radius:9px; font-size:12.5px; font-weight:700; cursor:pointer; max-width:220px;">
+    <option value="">👤 От своего имени</option>
+</select>
+
                             <label id="postAsUpravaWrapper" class="uprava-toggle" style="display: none;">
                                 <input type="checkbox" id="postAsUpravaCheckbox"> 🏛️ От лица Управы
                             </label>
@@ -132,7 +136,13 @@
                         </div>
                         <button type="button" class="publish-btn" onclick="createPost()">Опубликовать</button>
                     </div>
-
+        <!-- ВКЛАДКИ СОРТИРОВКИ ОБЩЕЙ ПЛОЩАДИ -->
+        <div id="feedSortTabsBar" class="sug-filter-group" style="margin-bottom: 14px;">
+            <button type="button" class="sug-filter-btn active" data-feed-sort="fresh" onclick="setFeedSortMode('fresh', this)">🕒 Свежее</button>
+            <button type="button" class="sug-filter-btn" data-feed-sort="hot" onclick="setFeedSortMode('hot', this)">🔥 Горячее</button>
+            <button type="button" class="sug-filter-btn" data-feed-sort="factions" onclick="setFeedSortMode('factions', this)">🚩 Партии</button>
+            <button type="button" class="sug-filter-btn" data-feed-sort="bookmarks" onclick="setFeedSortMode('bookmarks', this)">🔖 Закладки <span id="bookmarksCountBadge"></span></button>
+        </div>
                     <div id="postsContainer"></div>
                 </div>
 
@@ -840,9 +850,92 @@
             <button type="button" class="ban-btn" style="width:100%;text-align:center;padding:11px;" onclick="submitCourtVerdict()">Огласить приговор и закрыть дело</button>
         </div>
     </div>
+    <!-- МОДАЛКА УПРАВЛЕНИЯ РОЛЯМИ И СОСТАВОМ ДВИЖЕНИЯ -->
+    <div id="factionRolesModal" class="modal-overlay" onclick="closeFactionRolesModal()">
+        <div class="modal-box" style="max-width: 580px; max-height: 88vh; overflow-y: auto;" onclick="event.stopPropagation()">
+            <div class="creator-top">
+                <strong id="factionRolesModalTitle" class="modal-title" style="color:var(--gold);">🎖️ Роли и состав движения</strong>
+                <button type="button" class="close-creator-btn" onclick="closeFactionRolesModal()">✕</button>
+            </div>
 
+            <!-- Конструктор новой кастомной роли (только для Главы и Dev) -->
+            <div id="factionRoleCreatorBox" style="display:flex; flex-direction:column; gap:10px; background:var(--bg-2); border:1px solid var(--border-2); border-radius:12px; padding:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong style="font-size:13px; color:#fff;">➕ Создать новую должность</strong>
+                    <span id="factionRolesCountLabel" class="quest-progress-pill">0 / 12</span>
+                </div>
+                <div class="creator-row">
+                    <input type="text" id="newFactionRoleNameInput" placeholder="Название роли (напр. Комиссар)" maxlength="24">
+                    <input type="color" id="newFactionRoleColorInput" value="#38bdf8" title="Цвет роли">
+                </div>
+                <div class="faction-perms-grid">
+                    <label class="faction-perm-check"><input type="checkbox" id="fRolePerm_canPost"> 📝 Писать посты от лица партии</label>
+                    <label class="faction-perm-check"><input type="checkbox" id="fRolePerm_canAccept"> 📥 Принимать заявки в партию</label>
+                    <label class="faction-perm-check"><input type="checkbox" id="fRolePerm_canKick"> 👢 Исключать участников</label>
+                    <label class="faction-perm-check"><input type="checkbox" id="fRolePerm_canAssign"> 🎖️ Назначать роли другим</label>
+                    <label class="faction-perm-check"><input type="checkbox" id="fRolePerm_canEdit"> ✏️ Редактировать партию и герб</label>
+                    <label class="faction-perm-check"><input type="checkbox" id="fRolePerm_canDiplomacy"> 🌐 Управлять дипломатией</label>
+                </div>
+                <button type="button" class="publish-btn action-sm" style="align-self:flex-start;" onclick="createCustomFactionRole()">Создать роль</button>
+            </div>
+
+            <!-- Список созданных ролей -->
+            <div>
+                <div class="field-label" style="margin-bottom:6px;">Созданные должности:</div>
+                <div id="factionRolesExistingList" style="display:flex; flex-direction:column; gap:6px;"></div>
+            </div>
+
+            <!-- Состав участников и выдача должностей -->
+            <div>
+                <div class="field-label" style="margin-bottom:6px;">Участники и назначение ролей:</div>
+                <div id="factionRolesMembersList" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
+            </div>
+        </div>
+    </div>
+    <!-- ОКНО ЗАКРЫТОГО ШТАБА ДВИЖЕНИЯ -->
+    <div id="factionHqModal" class="modal-overlay" onclick="closeFactionHq()">
+        <div id="hqModalShell" class="hq-terminal-box" onclick="event.stopPropagation()">
+            <div class="hq-terminal-header">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                    <div id="hqHeaderEmblem"></div>
+                    <div style="min-width:0;">
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <strong id="hqHeaderTitle" style="font-size:17px;">Штаб движения</strong>
+                            <span class="hq-encrypted-badge">🔒 ЗАКРЫТЫЙ КАНАЛ</span>
+                        </div>
+                        <div id="hqRosterStrip" class="hq-roster-strip"></div>
+                    </div>
+                </div>
+                <button type="button" class="close-creator-btn" onclick="closeFactionHq()">✕</button>
+            </div>
+
+            <div id="hqDirectiveBox" class="hq-directive-banner"></div>
+
+            <div id="hqMessagesViewport" class="hq-messages-viewport"></div>
+
+            <div class="hq-input-bar">
+                <input type="text" id="hqMessageInput" placeholder="Передать радиограмму в штаб..." maxlength="800" onkeydown="if(event.key==='Enter') sendFactionHqMessage()">
+                <button type="button" class="publish-btn" onclick="sendFactionHqMessage()">📡 Передать</button>
+            </div>
+        </div>
+    </div>
     <script src="economy.js"></script>
     <script src="shop.js"></script>
     <script src="court.js"></script>
+    <script src="quests.js"></script>
+    <script src="faction_roles.js"></script>
+    <script src="faction_hq.js"></script>
     <script src="cloud.js"></script>
+    <!-- МОДАЛКА ДИПЛОМАТИИ ДВИЖЕНИЯ -->
+    <div id="factionDiplomacyModal" class="modal-overlay" onclick="closeFactionDiplomacyModal()">
+        <div class="modal-box" style="max-width: 480px;" onclick="event.stopPropagation()">
+            <div class="creator-top">
+                <strong id="diplomacyModalTitle" class="modal-title" style="color:var(--gold);">🌐 Дипломатия движения</strong>
+                <button type="button" class="close-creator-btn" onclick="closeFactionDiplomacyModal()">✕</button>
+            </div>
+            <div class="modal-subtitle">Укажите отношение вашего движения к другим партиям города:</div>
+            <div id="diplomacyRelationsList" style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto;"></div>
+            <button type="button" class="publish-btn" style="width:100%;" onclick="closeFactionDiplomacyModal()">Готово</button>
+        </div>
+    </div>
 </body>

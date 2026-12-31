@@ -1955,3 +1955,301 @@ setTimeout(async () => {
         }
     }
 }, 800);
+// --- СИСТЕМА КАРМЫ (УВАЖЕНИЕ / ПОЗОР В ПАСПОРТЕ) ---
+let karmaVotesState = safeParse(localStorage.getItem('rp_karma')) || {};
+// Структура: { targetUserName: { voterName: 1 | -1 } }
+if (!karmaVotesState || typeof karmaVotesState !== 'object' || Array.isArray(karmaVotesState)) {
+    karmaVotesState = {};
+}
+
+function saveKarmaState() {
+    localStorage.setItem('rp_karma', JSON.stringify(karmaVotesState));
+    if (typeof pushStateToCloud === 'function') {
+        pushStateToCloud('karma', karmaVotesState);
+    }
+    const pp = document.getElementById('profile');
+    if (pp && pp.classList.contains('active') && typeof renderProfile === 'function') {
+        renderProfile();
+    }
+}
+
+function getUserKarmaScore(userName) {
+    const map = karmaVotesState[userName];
+    if (!map || typeof map !== 'object') return 0;
+    let sum = 0;
+    Object.values(map).forEach(function (v) {
+        if (v === 1 || v === -1) sum += v;
+    });
+    return sum;
+}
+
+function getMyVoteForUser(targetName) {
+    if (isGuestUser() || !currentUser || !currentUser.name) return 0;
+    const map = karmaVotesState[targetName];
+    if (!map || typeof map !== 'object') return 0;
+    return map[currentUser.name] || 0;
+}
+
+function getKarmaBadgeInfo(score) {
+    if (score >= 50) return { label: '🕊️ Живая легенда площади', cls: 'karma-pos-4' };
+    if (score >= 25) return { label: '👑 Народный кумир', cls: 'karma-pos-3' };
+    if (score >= 10) return { label: '⭐ Столп Людограда', cls: 'karma-pos-2' };
+    if (score >= 5)  return { label: '🤝 Уважаемый горожанин', cls: 'karma-pos-1' };
+
+    if (score <= -50) return { label: '☣️ Главный изгой Людограда', cls: 'karma-neg-4' };
+    if (score <= -25) return { label: '🤡 Позор площади', cls: 'karma-neg-3' };
+    if (score <= -10) return { label: '🍅 Городской душнила', cls: 'karma-neg-2' };
+    if (score <= -5)  return { label: '😒 Сомнительный тип', cls: 'karma-neg-1' };
+
+    return null;
+}
+
+function voteUserKarma(targetName, dir) {
+    if (!requireAuthForAction('🔐 Войдите, чтобы оценивать репутацию граждан.')) return;
+    if (!targetName || targetName === currentUser.name || targetName === 'Управа Людограда' || targetName === 'Гость') return;
+    if (dir !== 1 && dir !== -1) return;
+
+    if (!karmaVotesState[targetName] || typeof karmaVotesState[targetName] !== 'object') {
+        karmaVotesState[targetName] = {};
+    }
+
+    const prev = karmaVotesState[targetName][currentUser.name] || 0;
+    if (prev === dir) {
+        delete karmaVotesState[targetName][currentUser.name];
+        toast('Оценка репутации снята.', 'info');
+    } else {
+        karmaVotesState[targetName][currentUser.name] = dir;
+        toast(dir === 1 ? '👍 Вы выразили уважение жителю ' + targetName : '👎 Вы выразили позор жителю ' + targetName, dir === 1 ? 'success' : 'warn');
+        if (typeof addNotification === 'function') {
+            addNotification(
+                targetName,
+                currentUser.name,
+                dir === 1 ? 'повысил(а) вашу карму (👍 Уважение)!' : 'понизил(а) вашу карму (👎 Позор)!',
+                'profile'
+            );
+        }
+    }
+
+    saveKarmaState();
+}
+
+// Встраиваем компактную карму в метаданные и убираем лишние кнопки из шапки в меню «•••»
+if (typeof renderProfile === 'function') {
+    const origRenderProfileKarma = renderProfile;
+    renderProfile = function () {
+        origRenderProfileKarma();
+
+        const targetName = viewingUserName || currentUser.name;
+        if (targetName === 'Управа Людограда' || targetName === 'Гость') return;
+
+        const score = getUserKarmaScore(targetName);
+        const badgeInfo = getKarmaBadgeInfo(score);
+        const isOtherUser = targetName !== currentUser.name && !isGuestUser();
+
+        // 1. Встраиваем счётчик кармы + мини-кнопки 👍 / 👎 прямо в строку метаданных
+        const metaEl = document.getElementById('passportMeta');
+        if (metaEl && !metaEl.querySelector('.passport-karma-inline')) {
+            const color = score > 0 ? '#4ade80' : (score < 0 ? '#f87171' : 'var(--dim)');
+            const sign = score > 0 ? '+' : '';
+            const myVote = getMyVoteForUser(targetName);
+
+            const voteBtnsHTML = isOtherUser
+                ? ' <button type="button" class="karma-inline-btn up' + (myVote === 1 ? ' active' : '') + '" onclick="voteUserKarma(\'' + attrStr(targetName) + '\', 1)" title="Уважение (+1)">👍</button>' +
+                  '<button type="button" class="karma-inline-btn down' + (myVote === -1 ? ' active' : '') + '" onclick="voteUserKarma(\'' + attrStr(targetName) + '\', -1)" title="Позор (-1)">👎</button>'
+                : '';
+
+            metaEl.innerHTML += ' • <span class="passport-karma-inline" style="color:' + color + ';font-weight:700;">Карма: ' + sign + score + voteBtnsHTML + '</span>';
+        }
+
+        // 2. Показываем симметричный бейдж кармы в паспорте
+        const oldBadge = document.getElementById('passportKarmaTierBadge');
+        if (oldBadge) oldBadge.remove();
+
+        if (badgeInfo) {
+            const roleBadgeEl = document.getElementById('passportRoleBadge');
+            const badgeEl = document.createElement('span');
+            badgeEl.id = 'passportKarmaTierBadge';
+            badgeEl.className = 'karma-tier-badge ' + badgeInfo.cls;
+            badgeEl.textContent = badgeInfo.label;
+
+            if (roleBadgeEl && roleBadgeEl.parentNode) {
+                roleBadgeEl.parentNode.insertBefore(badgeEl, roleBadgeEl.nextSibling);
+            }
+        }
+
+        // 3. Очищаем верхнюю панель кнопок: оставляем «Написать лично» и единое меню «•••»
+        const actionsBox = document.getElementById('passportActionButtons');
+        if (actionsBox && isOtherUser) {
+            const godDropdown = document.getElementById('godActionsDropdown');
+            const safeName = attrStr(targetName);
+
+            // Собираем пункты в единое выпадающее меню «•••»
+            let extraItemsHTML = '<button type="button" class="god-menu-item" onclick="document.getElementById(\'passportMoreDropdown\').classList.remove(\'open\'); openTransferModal(\'' + safeName + '\')">💸 Перевести гроши</button>';
+
+            if (godDropdown && godDropdown.innerHTML.trim()) {
+                extraItemsHTML += '<div class="dropdown-divider"></div>' + godDropdown.innerHTML;
+            }
+
+            actionsBox.innerHTML =
+                '<button type="button" class="publish-btn action-sm" onclick="openDirectMessageWith(\'' + safeName + '\')">✉️ Написать лично</button>' +
+                '<div style="position:relative;display:inline-block;">' +
+                    '<button type="button" class="faction-edit-btn action-sm" style="padding:7px 11px;font-weight:800;" onclick="event.stopPropagation(); document.getElementById(\'passportMoreDropdown\').classList.toggle(\'open\');" title="Дополнительные действия">•••</button>' +
+                    '<div id="passportMoreDropdown" class="god-actions-dropdown" onclick="event.stopPropagation()">' +
+                        extraItemsHTML +
+                    '</div>' +
+                '</div>';
+        }
+    };
+}
+
+document.addEventListener('click', function () {
+    const m = document.getElementById('passportMoreDropdown');
+    if (m) m.classList.remove('open');
+});
+// --- ТРУДОВАЯ КНИЖКА В ПАСПОРТЕ ---
+let userWorkbooksState = safeParse(localStorage.getItem('rp_workbooks')) || {};
+if (!userWorkbooksState || typeof userWorkbooksState !== 'object' || Array.isArray(userWorkbooksState)) {
+    userWorkbooksState = {};
+}
+
+function saveWorkbooksState() {
+    localStorage.setItem('rp_workbooks', JSON.stringify(userWorkbooksState));
+    if (typeof pushStateToCloud === 'function') pushStateToCloud('workbooks', userWorkbooksState);
+}
+
+function addWorkbookEntry(userName, text, icon, color) {
+    if (!userName || userName === 'Гость' || userName === 'Управа Людограда') return;
+    if (!Array.isArray(userWorkbooksState[userName])) userWorkbooksState[userName] = [];
+    const dateStr = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }) + ' г.';
+    const timeStr = nowTime();
+    const last = userWorkbooksState[userName][0];
+    if (last && last.text === text && last.date === dateStr && last.time === timeStr) return;
+    userWorkbooksState[userName].unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        icon: icon || '📌',
+        color: color || '#5b7cfa',
+        text: text,
+        date: dateStr,
+        time: timeStr
+    });
+    if (userWorkbooksState[userName].length > 80) userWorkbooksState[userName].length = 80;
+    saveWorkbooksState();
+}
+
+function getUserWorkbookList(userName) {
+    const list = Array.isArray(userWorkbooksState[userName]) ? userWorkbooksState[userName].slice() : [];
+    const uObj = usersRegistry[userName] || {};
+    list.push({
+        id: 0,
+        icon: '🪪',
+        color: '#38bdf8',
+        text: 'Выдан паспорт гражданина Людограда',
+        date: uObj.joinedDate || 'С основания города',
+        time: ''
+    });
+    return list;
+}
+
+if (typeof saveProfileChanges === 'function') {
+    const origSaveProfileWorkbook = saveProfileChanges;
+    saveProfileChanges = function () {
+        const oldName = currentUser ? currentUser.name : '';
+        origSaveProfileWorkbook();
+        const newName = currentUser ? currentUser.name : '';
+        if (oldName && newName && oldName !== newName) {
+            if (Array.isArray(userWorkbooksState[oldName])) {
+                userWorkbooksState[newName] = userWorkbooksState[oldName].concat(userWorkbooksState[newName] || []);
+                delete userWorkbooksState[oldName];
+            }
+            addWorkbookEntry(newName, 'Сменил(а) имя гражданина: «' + oldName + '» → «' + newName + '»', '✍️', '#a855f7');
+        }
+    };
+}
+
+let isWorkbookTabOpen = false;
+
+function togglePassportWorkbookView(openState) {
+    isWorkbookTabOpen = Boolean(openState);
+    const wbTabBtn = document.getElementById('passportWorkbookTabBtn');
+    const mainTabBtn = document.getElementById('passportMainTabBtn');
+    const wbContainer = document.getElementById('passportWorkbookContainer');
+    const tabsBar = document.getElementById('passportWorkbookTabsBar');
+    if (!tabsBar || !wbContainer) return;
+
+    if (wbTabBtn) wbTabBtn.classList.toggle('active', isWorkbookTabOpen);
+    if (mainTabBtn) mainTabBtn.classList.toggle('active', !isWorkbookTabOpen);
+
+    let sibling = tabsBar.nextElementSibling;
+    while (sibling) {
+        if (sibling.id !== 'passportWorkbookContainer') {
+            sibling.style.display = isWorkbookTabOpen ? 'none' : '';
+        }
+        sibling = sibling.nextElementSibling;
+    }
+
+    if (isWorkbookTabOpen) {
+        wbContainer.style.display = 'flex';
+        const targetName = viewingUserName || currentUser.name;
+        const entries = getUserWorkbookList(targetName);
+        wbContainer.innerHTML =
+            '<div class="workbook-header-note">📜 Послужной список гражданина <strong>' + esc(targetName) + '</strong></div>' +
+            entries.map(function (item) {
+                return '<div class="workbook-entry-row">' +
+                    '<div class="workbook-icon-box" style="border-color:' + esc(item.color) + '66; background:' + esc(item.color) + '1a; color:' + esc(item.color) + ';">' + esc(item.icon) + '</div>' +
+                    '<div class="workbook-entry-body">' +
+                        '<div class="workbook-entry-text">' + esc(item.text) + '</div>' +
+                        '<div class="workbook-entry-date">' + esc(item.date) + (item.time ? ' • ' + esc(item.time) : '') + '</div>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+    } else {
+        wbContainer.style.display = 'none';
+    }
+}
+
+if (typeof renderProfile === 'function') {
+    const origRenderProfileWorkbook = renderProfile;
+    renderProfile = function () {
+        isWorkbookTabOpen = false;
+        origRenderProfileWorkbook();
+
+        const targetName = viewingUserName || currentUser.name;
+        const profilePage = document.getElementById('profile');
+        if (!profilePage || targetName === 'Управа Людограда' || targetName === 'Гость') return;
+
+        const passportCard = profilePage.querySelector('.passport-card') || profilePage.firstElementChild;
+        if (!passportCard || !passportCard.parentNode) return;
+
+        let tabsBar = document.getElementById('passportWorkbookTabsBar');
+        if (!tabsBar) {
+            tabsBar = document.createElement('div');
+            tabsBar.id = 'passportWorkbookTabsBar';
+            tabsBar.className = 'sug-filter-group';
+            tabsBar.style.margin = '14px 0';
+            tabsBar.innerHTML =
+                '<button type="button" id="passportMainTabBtn" class="sug-filter-btn active" onclick="togglePassportWorkbookView(false)">📰 Стена и гостевая</button>' +
+                '<button type="button" id="passportWorkbookTabBtn" class="sug-filter-btn" onclick="togglePassportWorkbookView(true)"></button>';
+            passportCard.parentNode.insertBefore(tabsBar, passportCard.nextSibling);
+        }
+
+        const count = getUserWorkbookList(targetName).length;
+        const mainBtn = document.getElementById('passportMainTabBtn');
+        const wbBtn = document.getElementById('passportWorkbookTabBtn');
+        if (mainBtn) mainBtn.classList.add('active');
+        if (wbBtn) {
+            wbBtn.classList.remove('active');
+            wbBtn.textContent = '📓 Трудовая книжка (' + count + ')';
+        }
+
+        let wbContainer = document.getElementById('passportWorkbookContainer');
+        if (!wbContainer) {
+            wbContainer = document.createElement('div');
+            wbContainer.id = 'passportWorkbookContainer';
+            wbContainer.className = 'workbook-list-wrap';
+            wbContainer.style.display = 'none';
+            tabsBar.parentNode.insertBefore(wbContainer, tabsBar.nextSibling);
+        } else {
+            wbContainer.style.display = 'none';
+        }
+    };
+}

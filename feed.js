@@ -649,3 +649,358 @@ function deletePost(id) {
 }
 
 renderPosts();
+// --- СОРТИРОВКА И ФИЛЬТРЫ ОБЩЕЙ ПЛОЩАДИ (СВЕЖЕЕ / ГОРЯЧЕЕ / ПАРТИИ) ---
+let currentFeedSortMode = localStorage.getItem('rp_feed_sort') || 'fresh';
+
+function setFeedSortMode(mode, btnEl) {
+    currentFeedSortMode = mode;
+    localStorage.setItem('rp_feed_sort', mode);
+
+    const bar = document.getElementById('feedSortTabsBar');
+    if (bar) {
+        bar.querySelectorAll('.sug-filter-btn').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-feed-sort') === mode);
+        });
+    }
+    if (typeof renderPosts === 'function') renderPosts();
+}
+
+function getPostHeatScore(p) {
+    if (!p) return 0;
+    let reactionsSum = 0;
+    if (p.reactions && typeof p.reactions === 'object') {
+        Object.values(p.reactions).forEach(function (arr) {
+            if (Array.isArray(arr)) reactionsSum += arr.length;
+        });
+    }
+    const commentsCount = Array.isArray(p.comments) ? p.comments.length : 0;
+    return reactionsSum + (commentsCount * 2);
+}
+
+// Синхронизируем активную кнопку при загрузке
+(function syncFeedSortButtonsOnLoad() {
+    const bar = document.getElementById('feedSortTabsBar');
+    if (!bar) return;
+    bar.querySelectorAll('.sug-filter-btn').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-feed-sort') === currentFeedSortMode);
+    });
+})();
+
+if (typeof renderPosts === 'function') {
+    const baseRenderPostsForSort = renderPosts;
+    renderPosts = function () {
+        if (!Array.isArray(posts)) {
+            baseRenderPostsForSort();
+            return;
+        }
+
+        // Проверяем, есть ли платный закреп из shop.js
+        const activePin = typeof getActivePinnedPost === 'function' ? getActivePinnedPost() : null;
+        const pinnedId = activePin ? activePin.postId : null;
+
+        // 1. Вкладка «Партии» (заглушка + фильтр будущих официальных постов от имени движений)
+        if (currentFeedSortMode === 'factions') {
+            const factionPosts = posts.filter(function (p) {
+                return p && (p.isFactionPost || p.factionAuthorId);
+            });
+
+            if (factionPosts.length === 0) {
+                const container = document.getElementById('postsContainer');
+                if (container) {
+                    container.innerHTML =
+                        '<div class="post-card" style="text-align:center; padding:32px 20px;">' +
+                            '<div style="font-size:34px; margin-bottom:8px;">🚩</div>' +
+                            '<h3 style="margin:0 0 6px; font-size:17px; color:#fff;">Официальных указов партий пока нет</h3>' +
+                            '<div class="muted-text" style="max-width:440px; margin:0 auto 14px; line-height:1.5;">' +
+                                'Здесь будут появляться официальные манифесты, заявления и новости от лица городских движений (функция готовится в канцелярии Управы).' +
+                            '</div>' +
+                            '<button type="button" class="faction-edit-btn" onclick="openTab(\'factions\')">Перейти к списку движений →</button>' +
+                        '</div>';
+                }
+                return;
+            }
+
+            const savedOriginal = posts.slice();
+            posts.splice(0, posts.length, ...factionPosts);
+            baseRenderPostsForSort();
+            posts.splice(0, posts.length, ...savedOriginal);
+            return;
+        }
+
+        // 2. Вкладка «Горячее» (популярные за 24 часа; если за сутки тихо — топ за всё время)
+        if (currentFeedSortMode === 'hot') {
+            const savedOriginal = posts.slice();
+            const dayAgo = Date.now() - (24 * 60 * 60 * 1000);
+
+            let pinnedObj = null;
+            const regular = savedOriginal.filter(function (p) {
+                if (!p) return false;
+                if (pinnedId && p.id === pinnedId) {
+                    pinnedObj = p;
+                    return false;
+                }
+                return true;
+            });
+
+            let recent = regular.filter(function (p) { return Number(p.id) >= dayAgo; });
+            let pool = recent.length > 0 ? recent : regular;
+
+            pool.sort(function (a, b) {
+                const diff = getPostHeatScore(b) - getPostHeatScore(a);
+                return diff !== 0 ? diff : (Number(b.id) - Number(a.id));
+            });
+
+            const sortedList = pinnedObj ? [pinnedObj].concat(pool) : pool;
+            posts.splice(0, posts.length, ...sortedList);
+            baseRenderPostsForSort();
+            posts.splice(0, posts.length, ...savedOriginal);
+            return;
+        }
+
+        // 3. Вкладка «Свежее» (стандартный вывод)
+        baseRenderPostsForSort();
+    };
+}
+// --- ЗАКЛАДКИ («ИЗБРАННОЕ») ДЛЯ ПОСТОВ НА ОБЩЕЙ ПЛОЩАДИ ---
+let savedPostIds = safeParse(localStorage.getItem('rp_saved_posts')) || [];
+if (!Array.isArray(savedPostIds)) savedPostIds = [];
+
+function isPostBookmarked(postId) {
+    return savedPostIds.includes(postId);
+}
+
+function updateBookmarksBadge() {
+    const badge = document.getElementById('bookmarksCountBadge');
+    if (!badge) return;
+    // Считаем только реально существующие посты
+    const validCount = Array.isArray(posts)
+        ? posts.filter(function (p) { return p && savedPostIds.includes(p.id); }).length
+        : savedPostIds.length;
+    badge.textContent = validCount > 0 ? '(' + validCount + ')' : '';
+}
+
+function togglePostBookmark(postId) {
+    const idx = savedPostIds.indexOf(postId);
+    if (idx === -1) {
+        savedPostIds.unshift(postId);
+        toast('🔖 Пост сохранён в закладки', 'success');
+    } else {
+        savedPostIds.splice(idx, 1);
+        toast('Пост убран из закладок', 'info');
+    }
+    localStorage.setItem('rp_saved_posts', JSON.stringify(savedPostIds));
+    updateBookmarksBadge();
+    if (typeof renderPosts === 'function') renderPosts();
+}
+
+// Встраиваем кнопку 🔖 в каждую карточку поста и обрабатываем вкладку «bookmarks»
+if (typeof renderPosts === 'function') {
+    const prevRenderPostsBookmarks = renderPosts;
+    renderPosts = function () {
+        updateBookmarksBadge();
+
+        // Если активна вкладка «Закладки» — показываем только сохранённые посты
+        if (typeof currentFeedSortMode !== 'undefined' && currentFeedSortMode === 'bookmarks') {
+            const bookmarkedList = Array.isArray(posts)
+                ? posts.filter(function (p) { return p && savedPostIds.includes(p.id); })
+                : [];
+
+            if (bookmarkedList.length === 0) {
+                const container = document.getElementById('postsContainer');
+                if (container) {
+                    container.innerHTML =
+                        '<div class="post-card" style="text-align:center; padding:32px 20px;">' +
+                            '<div style="font-size:34px; margin-bottom:8px;">🔖</div>' +
+                            '<h3 style="margin:0 0 6px; font-size:17px; color:#fff;">В закладках пока пусто</h3>' +
+                            '<div class="muted-text" style="max-width:420px; margin:0 auto;">' +
+                                'Нажмите на значок <strong>🔖</strong> в правом верхнем углу любого поста, чтобы сохранить важные указы или смешные треды.' +
+                            '</div>' +
+                        '</div>';
+                }
+                return;
+            }
+
+            const savedOrig = posts.slice();
+            posts.splice(0, posts.length, ...bookmarkedList);
+            prevRenderPostsBookmarks();
+            posts.splice(0, posts.length, ...savedOrig);
+        } else {
+            prevRenderPostsBookmarks();
+        }
+
+        // Расставляем кнопки 🔖 в шапки всех отрисованных карточек
+        const container = document.getElementById('postsContainer');
+        if (!container) return;
+
+        container.querySelectorAll('.post-card').forEach(function (card) {
+            if (card.querySelector('.bookmark-post-btn')) return;
+
+            // Ищем ID поста по кнопке комментариев или удаления внутри карточки
+            const commentBtn = card.querySelector('[onclick*="toggleComments("]');
+            if (!commentBtn) return;
+            const match = String(commentBtn.getAttribute('onclick')).match(/toggleComments\((\d+)\)/);
+            if (!match) return;
+            const postId = Number(match[1]);
+
+            const header = card.querySelector('.post-header');
+            if (!header) return;
+
+            const saved = isPostBookmarked(postId);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'bookmark-post-btn' + (saved ? ' saved' : '');
+            btn.title = saved ? 'Убрать из закладок' : 'Сохранить в закладки';
+            btn.innerHTML = saved ? '🔖' : '📑';
+            btn.onclick = function (e) {
+                e.stopPropagation();
+                togglePostBookmark(postId);
+            };
+
+            // Вставляем рядом с кнопкой удаления или в правый край шапки
+            const delBtn = header.querySelector('.delete-post-btn');
+            if (delBtn && delBtn.parentNode) {
+                delBtn.parentNode.insertBefore(btn, delBtn);
+            } else {
+                header.appendChild(btn);
+            }
+        });
+    };
+}
+
+updateBookmarksBadge();
+// --- ОФИЦИАЛЬНЫЕ ПОСТЫ ОТ ИМЕНИ ДВИЖЕНИЯ (ПАРТИИ) ---
+function refreshPostAsFactionSelect() {
+    const sel = document.getElementById('postAsFactionSelect');
+    if (!sel || isGuestUser() || !Array.isArray(factions)) {
+        if (sel) sel.style.display = 'none';
+        return;
+    }
+
+    const available = factions.filter(function (f) {
+        const fName = f && (f.name || f.title);
+        if (!f || !fName || f.isSystem || fName === 'Управа Людограда') return false;
+        // Доступно лидеру движения (а в будущем и уполномоченным замам) или Разработчику
+        return isDev() || f.leader === currentUser.name || (f.officers && f.officers[currentUser.name] && f.officers[currentUser.name].canPost);
+    });
+
+    if (available.length === 0) {
+        sel.style.display = 'none';
+        sel.value = '';
+        return;
+    }
+
+    const prevVal = sel.value;
+    sel.innerHTML = '<option value="">👤 От своего имени</option>';
+    available.forEach(function (f) {
+        const opt = document.createElement('option');
+        opt.value = String(f.id);
+        opt.textContent = '🚩 От лица «' + (f.name || f.title) + '»';
+        sel.appendChild(opt);
+    });
+    if (prevVal && available.some(function (f) { return String(f.id) === prevVal; })) {
+        sel.value = prevVal;
+    }
+    sel.style.display = 'inline-block';
+}
+
+// Обновляем список доступных движений при открытии формы поста
+if (typeof togglePostCreator === 'function') {
+    const origToggleCreatorFaction = togglePostCreator;
+    togglePostCreator = function (forceState) {
+        origToggleCreatorFaction(forceState);
+refreshPostAsFactionSelect();
+setTimeout(refreshPostAsFactionSelect, 300);
+setTimeout(refreshPostAsFactionSelect, 1200);
+    };
+}
+
+// Перехватываем создание поста, чтобы пометить его как официальный пост движения
+if (typeof createPost === 'function') {
+    const origCreatePostFaction = createPost;
+    createPost = function () {
+        const sel = document.getElementById('postAsFactionSelect');
+        const chosenFactionId = sel && sel.value ? Number(sel.value) : null;
+        const chosenFaction = chosenFactionId && Array.isArray(factions)
+            ? factions.find(function (f) { return f && f.id === chosenFactionId; })
+            : null;
+
+        const beforeLen = Array.isArray(posts) ? posts.length : 0;
+        origCreatePostFaction();
+
+        if (chosenFaction && Array.isArray(posts) && posts.length > beforeLen) {
+            const createdPost = posts[0];
+            if (createdPost) {
+                createdPost.isFactionPost = true;
+                createdPost.factionAuthorId = chosenFaction.id;
+                createdPost.factionAuthorTitle = chosenFaction.name || chosenFaction.title;
+                createdPost.factionAuthorColor = chosenFaction.color || '#5b7cfa';
+                createdPost.factionAuthorAvatar = chosenFaction.avatar || '';
+                createdPost.factionSigner = currentUser.name;
+
+                localStorage.setItem('rp_posts', JSON.stringify(posts));
+                if (typeof pushStateToCloud === 'function') pushStateToCloud('posts', posts);
+            }
+            if (sel) sel.value = '';
+            if (typeof renderPosts === 'function') renderPosts();
+        }
+    };
+}
+
+// Оформляем посты от имени движения (герб партии, цветное название и подпись)
+if (typeof renderPosts === 'function') {
+    const origRenderPostsFactionStyle = renderPosts;
+    renderPosts = function () {
+        origRenderPostsFactionStyle();
+
+        const container = document.getElementById('postsContainer');
+        if (!container || !Array.isArray(posts)) return;
+
+        container.querySelectorAll('.post-card').forEach(function (card) {
+            if (card.getAttribute('data-faction-styled') === '1') return;
+
+            const commentBtn = card.querySelector('[onclick*="toggleComments("]');
+            if (!commentBtn) return;
+            const match = String(commentBtn.getAttribute('onclick')).match(/toggleComments\((\d+)\)/);
+            if (!match) return;
+            const postId = Number(match[1]);
+
+            const p = posts.find(function (x) { return x && x.id === postId; });
+            if (!p || !p.isFactionPost) return;
+
+            card.setAttribute('data-faction-styled', '1');
+            const liveFaction = Array.isArray(factions)
+                ? factions.find(function (f) { return f && f.id === p.factionAuthorId; })
+                : null;
+
+            const fTitle = (liveFaction && (liveFaction.name || liveFaction.title)) || p.factionAuthorTitle || 'Движение';
+            const fColor = (liveFaction && liveFaction.color) || p.factionAuthorColor || '#5b7cfa';
+            const fAvatar = (liveFaction && liveFaction.avatar) || p.factionAuthorAvatar || '';
+
+            card.style.borderColor = fColor + '66';
+
+            const authorInfo = card.querySelector('.post-author-info');
+            if (authorInfo) {
+                const avHTML = fAvatar
+                    ? '<div class="faction-emblem-circle" style="width:36px;height:36px;border-color:' + esc(fColor) + ';box-shadow:0 0 10px ' + esc(fColor) + '55;"><img src="' + esc(fAvatar) + '" alt=""></div>'
+                    : '<div class="faction-emblem-circle" style="width:36px;height:36px;border-color:' + esc(fColor) + ';background:' + esc(fColor) + '22;color:' + esc(fColor) + ';font-size:15px;">🚩</div>';
+
+                authorInfo.innerHTML =
+                    avHTML +
+                    '<div style="display:flex;flex-direction:column;gap:2px;min-width:0;">' +
+                        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                            '<strong style="color:' + esc(fColor) + ';font-size:14.5px;text-shadow:0 0 10px ' + esc(fColor) + '44;">🚩 ' + esc(fTitle) + '</strong>' +
+                            '<span class="faction-badge" style="color:' + esc(fColor) + ';border-color:' + esc(fColor) + '66;font-size:10px;">Официальное заявление</span>' +
+                        '</div>' +
+                        '<span style="font-size:11px;color:var(--mute);">Опубликовал: ' + esc(p.factionSigner || p.author) + '</span>' +
+                    '</div>';
+            }
+        });
+    };
+    renderPosts();
+}
+
+refreshPostAsFactionSelect();
+setInterval(function () {
+    const pc = document.getElementById('postCreator');
+    if (pc && pc.classList.contains('open')) refreshPostAsFactionSelect();
+}, 800);

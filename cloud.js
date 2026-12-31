@@ -90,6 +90,9 @@ const CLOUD_STATE_KEYS = {
     rp_economy: 'economy',
     rp_shop: 'shop',
     rp_court: 'court',
+    rp_karma: 'karma',
+    rp_workbooks: 'workbooks',
+    rp_faction_hq: 'faction_hq',
     rp_my_dummies: 'dummies'
 };
 
@@ -193,7 +196,39 @@ function applyCloudStateRow(key, data, force) {
         }
         return;
     }
-
+    if (key === 'karma' && data && typeof data === 'object' && !Array.isArray(data)) {
+        if (typeof karmaVotesState !== 'undefined' && JSON.stringify(karmaVotesState) !== JSON.stringify(data)) {
+            karmaVotesState = Object.assign({}, data);
+            writeLocalState('rp_karma', karmaVotesState);
+            const pp = document.getElementById('profile');
+            if (pp && pp.classList.contains('active') && typeof renderProfile === 'function') renderProfile();
+        }
+        return;
+    }
+    if (key === 'workbooks' && data && typeof data === 'object' && !Array.isArray(data)) {
+        if (typeof userWorkbooksState !== 'undefined' && JSON.stringify(userWorkbooksState) !== JSON.stringify(data)) {
+            userWorkbooksState = Object.assign({}, data);
+            writeLocalState('rp_workbooks', userWorkbooksState);
+            if (typeof isWorkbookTabOpen !== 'undefined' && isWorkbookTabOpen && typeof renderPassportWorkbookContent === 'function') {
+                renderPassportWorkbookContent();
+            }
+        }
+        return;
+    }
+    if (key === 'faction_hq' && data && typeof data === 'object' && !Array.isArray(data)) {
+        if (typeof factionHqState !== 'undefined' && JSON.stringify(factionHqState) !== JSON.stringify(data)) {
+            factionHqState = Object.assign({}, data);
+            writeLocalState('rp_faction_hq', factionHqState);
+            if (typeof activeHqFactionId !== 'undefined' && activeHqFactionId && typeof renderFactionHqModal === 'function') {
+                const vp = document.getElementById('hqMessagesViewport');
+                const wasNearBottom = vp ? (vp.scrollHeight - vp.scrollTop - vp.clientHeight < 90) : true;
+                renderFactionHqModal();
+                if (vp && wasNearBottom) vp.scrollTop = vp.scrollHeight;
+            }
+            if (typeof renderFactions === 'function') renderFactions();
+        }
+        return;
+    }
     if (!Array.isArray(data)) return;
     if (!force && statePushInFlight[key]) return;
 
