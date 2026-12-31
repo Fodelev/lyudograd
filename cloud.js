@@ -265,7 +265,11 @@ async function pushStateToCloud(key, data) {
             return;
         }
 
-        const { error } = await sbClient.from('app_state').upsert({ key: key, data: payloadToWrite }, { onConflict: 'key' });
+        let { error, count } = await sbClient.from('app_state').update({ data: payloadToWrite }, { count: 'exact' }).eq('key', key);
+        if (!error && count === 0) {
+            const ins = await sbClient.from('app_state').insert({ key: key, data: payloadToWrite });
+            error = ins.error;
+        }
         if (!error) {
             lastPushedJson[key] = serialized;
             if (Array.isArray(payloadToWrite)) {
