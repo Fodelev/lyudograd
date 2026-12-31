@@ -100,11 +100,12 @@ function applyCloudStateRow(key, data, force) {
 
     if (key === 'users_registry' && typeof data === 'object' && !Array.isArray(data)) {
         if (!force && statePushInFlight['users_registry']) return;
-        const merged = Object.assign({}, data, usersRegistry);
+        const merged = Object.assign({}, usersRegistry, data);
         if (JSON.stringify(usersRegistry) !== JSON.stringify(merged)) {
             usersRegistry = merged;
             writeLocalState('rp_users_registry', usersRegistry);
             if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+            if (typeof renderDailyQuestsWidget === 'function') renderDailyQuestsWidget();
         }
         return;
     }
@@ -402,6 +403,16 @@ async function initCloudSync() {
     }
 
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    try {
+        const { data: sessionData } = await sbClient.auth.getSession();
+        if (!sessionData || !sessionData.session) {
+            await sbClient.auth.signInAnonymously();
+        }
+    } catch (e) {
+        console.warn('Supabase auth session:', e);
+    }
+
     isCloudReady = true;
 
     await pullAllCloudState(true);
