@@ -95,8 +95,11 @@ function setCloudStatus(text, color) {
     if (color) el.style.color = color;
 }
 
+const lastLocalWriteTime = {};
+
 function applyCloudStateRow(key, data, force) {
     if (!data) return;
+    if (!force && lastLocalWriteTime[key] && (Date.now() - lastLocalWriteTime[key] < 4000)) return;
 
     if (key === 'users_registry' && typeof data === 'object' && !Array.isArray(data)) {
         if (!force && statePushInFlight['users_registry']) return;
@@ -404,28 +407,14 @@ async function initCloudSync() {
     }
 
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-    try {
-        const { data: sessionData } = await sbClient.auth.getSession();
-        if (!sessionData || !sessionData.session) {
-            await sbClient.auth.signInAnonymously();
-        }
-    } catch (e) {
-        console.warn('Supabase auth session:', e);
-    }
-
     isCloudReady = true;
 
     await pullAllCloudState(true);
     subscribeToCloudRealtime();
-
-    setInterval(function () {
-        pullAllCloudState(false);
-    }, 6000);
 }
 
 initCloudSync();
-// Автоматическая отправка в облако при любом сохранении в localStorage (как в исходном cloud.js)
+
 (function hookLocalStorageToCloud() {
     const origSetItem = localStorage.setItem.bind(localStorage);
     localStorage.setItem = function (storageKey, value) {
@@ -433,6 +422,7 @@ initCloudSync();
         if (isApplyingRemote) return;
         const cloudKey = CLOUD_STATE_KEYS[storageKey];
         if (!cloudKey) return;
+        lastLocalWriteTime[cloudKey] = Date.now();
         try {
             const parsed = JSON.parse(value);
             pushStateToCloud(cloudKey, parsed);
