@@ -1,5 +1,5 @@
 /* =========================================================
-   ЛЮДОГРАД · ЕЖЕДНЕВНЫЕ ПОРУЧЕНИЯ УПРАВЫ (С ОБЛАЧНОЙ СИНХРОНИЗАЦИЕЙ)
+   ЛЮДОГРАД · ЕЖЕДНЕВНЫЕ ПОРУЧЕНИЯ УПРАВЫ (ПОЛНАЯ СИНХРОНИЗАЦИЯ)
    ========================================================= */
 
 const DAILY_QUESTS_LIST = [
@@ -22,14 +22,20 @@ function getMyDailyQuestData() {
     const today = getTodayQuestKey();
     const userKey = (!isGuestUser() && currentUser && currentUser.name) ? currentUser.name : 'guest';
 
-    // Подхватываем старый локальный прогресс, если он был до облачной синхронизации
-    let data = allDailyQuestsState[userKey] || safeParse(localStorage.getItem('rp_daily_quests_' + userKey));
+    const cloudRec = allDailyQuestsState[userKey];
+    const legacyRec = safeParse(localStorage.getItem('rp_daily_quests_' + userKey));
+    let data = cloudRec || legacyRec;
+
     if (!data || data.date !== today) {
+        const prevBonus = Math.max(
+            Number(cloudRec && cloudRec.bonusOv) || 0,
+            Number(legacyRec && legacyRec.bonusOv) || 0
+        );
         data = {
             date: today,
             progress: { comments: 0, poll: 0, reacts: 0 },
             claimed: {},
-            bonusOv: Number(data && data.bonusOv) || 0,
+            bonusOv: prevBonus,
             reactedPostIds: []
         };
     }
@@ -37,9 +43,15 @@ function getMyDailyQuestData() {
     if (!data.claimed) data.claimed = {};
     if (!Array.isArray(data.reactedPostIds)) data.reactedPostIds = [];
 
-    if (userKey !== 'guest') {
+    // Если подхватили старый локальный прогресс, которого ещё нет в облаке — сразу пушим в Supabase!
+    if (userKey !== 'guest' && legacyRec && legacyRec.date === today && !cloudRec) {
         allDailyQuestsState[userKey] = data;
+        localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
+        setTimeout(function () {
+            if (typeof pushStateToCloud === 'function') pushStateToCloud('quests', allDailyQuestsState);
+        }, 800);
     }
+
     return { userKey: userKey, data: data };
 }
 
@@ -47,6 +59,7 @@ function saveMyDailyQuestData(wrap) {
     if (wrap && wrap.userKey && wrap.userKey !== 'guest') {
         allDailyQuestsState[wrap.userKey] = wrap.data;
         localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
+        localStorage.setItem('rp_daily_quests_' + wrap.userKey, JSON.stringify(wrap.data));
         if (typeof pushStateToCloud === 'function') {
             pushStateToCloud('quests', allDailyQuestsState);
         }
@@ -230,3 +243,5 @@ function renderDailyQuestsWidget() {
 }
 
 renderDailyQuestsWidget();
+setTimeout(renderDailyQuestsWidget, 600);
+setTimeout(renderDailyQuestsWidget, 1800);
