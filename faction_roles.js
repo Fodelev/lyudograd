@@ -12,6 +12,7 @@ const FACTION_PERMISSIONS_DEF = [
 ];
 
 let managingRolesFactionId = null;
+let activeFactionHubTab = 'roles';
 
 function persistFactionsData() {
     if (typeof saveFactions === 'function') {
@@ -38,26 +39,18 @@ function hasFactionPerm(f, userName, permKey) {
     return Boolean(roleObj && roleObj.perms && roleObj.perms[permKey]);
 }
 
-function openFactionRolesModal(factionId) {
+function openFactionHubModal(factionId, startTab) {
     if (!requireAuthForAction('🔐 Войдите в аккаунт.')) return;
     const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === factionId; }) : null;
     if (!f) return;
 
-    const canManageRoles = isDev() || f.leader === currentUser.name;
-    const canAssignRoles = canManageRoles || hasFactionPerm(f, currentUser.name, 'canAssign');
-    if (!canManageRoles && !canAssignRoles) {
-        toast('У вас нет прав для управления ролями этого движения!', 'error');
-        return;
-    }
-
     managingRolesFactionId = factionId;
+    activeFactionHubTab = startTab || 'roles';
+
     const titleEl = document.getElementById('factionRolesModalTitle');
-    if (titleEl) titleEl.textContent = '🎖️ Роли и состав: «' + (f.name || f.title || 'Движение') + '»';
+    if (titleEl) titleEl.textContent = '⚙️ Управление: «' + (f.name || f.title || 'Движение') + '»';
 
-    const creatorBox = document.getElementById('factionRoleCreatorBox');
-    if (creatorBox) creatorBox.style.display = canManageRoles ? 'flex' : 'none';
-
-    renderFactionRolesModalContent();
+    renderFactionHubTabs(f);
     const modal = document.getElementById('factionRolesModal');
     if (modal) modal.classList.add('open');
 }
@@ -75,7 +68,7 @@ function createCustomFactionRole() {
 
     if (!Array.isArray(f.customRoles)) f.customRoles = [];
     if (f.customRoles.length >= 12) {
-        toast('Достигнут лимит: максимум 12 кастомных ролей на движение!', 'warn');
+        toast('Максимум 12 кастомных ролей на движение!', 'warn');
         return;
     }
 
@@ -85,7 +78,7 @@ function createCustomFactionRole() {
     const roleColor = colorInp ? colorInp.value : '#38bdf8';
 
     if (!roleName) { toast('Введи название должности!', 'error'); return; }
-    if (roleName.length > 24) { toast('Максимум 24 символа в названии роли.', 'error'); return; }
+    if (roleName.length > 24) { toast('Максимум 24 символа.', 'error'); return; }
 
     const perms = {};
     FACTION_PERMISSIONS_DEF.forEach(function (p) {
@@ -128,8 +121,7 @@ function assignMemberFactionRole(memberName, roleId) {
     if (!f) return;
 
     const canAssign = isDev() || f.leader === currentUser.name || hasFactionPerm(f, currentUser.name, 'canAssign');
-    if (!canAssign) { toast('Нет прав назначать роли!', 'error'); return; }
-    if (memberName === f.leader) { toast('Лидеру движения нельзя сменить звание.', 'warn'); return; }
+    if (!canAssign || memberName === f.leader) return;
 
     if (!f.memberRoles || typeof f.memberRoles !== 'object') f.memberRoles = {};
     if (!roleId) {
@@ -141,16 +133,15 @@ function assignMemberFactionRole(memberName, roleId) {
             addNotification(memberName, currentUser.name, 'назначил(а) вам должность «' + rObj.name + '» в движении «' + (f.name || f.title) + '»', 'factions');
         }
     }
-
     persistFactionsData();
     renderFactionRolesModalContent();
-    toast('Должность участника обновлена.', 'success');
+    toast('Должность обновлена.', 'success');
 }
 
 function kickMemberByOfficer(factionId, memberName) {
     const f = factions.find(function (x) { return x && x.id === factionId; });
     if (!f || memberName === f.leader) return;
-    if (!hasFactionPerm(f, currentUser.name, 'canKick')) { toast('Нет прав на исключение участников.', 'error'); return; }
+    if (!isDev() && !hasFactionPerm(f, currentUser.name, 'canKick')) return;
     if (!confirm('Исключить ' + memberName + ' из движения «' + (f.name || f.title) + '»?')) return;
 
     f.members = (Array.isArray(f.members) ? f.members : []).filter(function (m) { return m !== memberName; });
@@ -160,35 +151,26 @@ function kickMemberByOfficer(factionId, memberName) {
     toast(memberName + ' исключён из движения.', 'warn');
 }
 
-// Заявки на вступление в закрытые партии
 function applyToClosedFaction(factionId) {
-    if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы подавать заявки в движения.')) return;
+    if (!requireAuthForAction('🔐 Войдите, чтобы подавать заявки.')) return;
     const f = factions.find(function (x) { return x && x.id === factionId; });
     if (!f) return;
 
     const members = Array.isArray(f.members) ? f.members : [];
-    if (members.includes(currentUser.name)) {
-        toast('Вы уже состоите в этом движении!', 'info');
-        return;
-    }
+    if (members.includes(currentUser.name)) { toast('Вы уже в этом движении!', 'info'); return; }
 
     if (!Array.isArray(f.joinRequests)) f.joinRequests = [];
     if (f.joinRequests.some(function (r) { return r && r.user === currentUser.name; })) {
-        toast('⏳ Ваша заявка уже отправлена и ожидает рассмотрения!', 'warn');
+        toast('⏳ Заявка уже отправлена!', 'warn');
         return;
     }
 
-    f.joinRequests.push({
-        user: currentUser.name,
-        time: nowTime(),
-        date: new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
-    });
+    f.joinRequests.push({ user: currentUser.name, time: nowTime() });
     persistFactionsData();
-
     if (f.leader && typeof addNotification === 'function') {
-        addNotification(f.leader, currentUser.name, 'подал(а) заявку на вступление в закрытое движение «' + (f.name || f.title) + '»', 'factions');
+        addNotification(f.leader, currentUser.name, 'подал(а) заявку в закрытое движение «' + (f.name || f.title) + '»', 'factions');
     }
-    toast('📨 Заявка на вступление отправлена руководству партии!', 'success');
+    toast('📨 Заявка на вступление отправлена!', 'success');
 }
 
 function cancelMyFactionApplication(factionId) {
@@ -202,10 +184,9 @@ function cancelMyFactionApplication(factionId) {
 
 function handleFactionJoinRequest(factionId, applicantName, isAccept) {
     const f = factions.find(function (x) { return x && x.id === factionId; });
-    if (!f || !hasFactionPerm(f, currentUser.name, 'canAccept')) return;
+    if (!f || (!isDev() && !hasFactionPerm(f, currentUser.name, 'canAccept'))) return;
 
     f.joinRequests = (Array.isArray(f.joinRequests) ? f.joinRequests : []).filter(function (r) { return r && r.user !== applicantName; });
-
     if (isAccept) {
         if (!Array.isArray(f.members)) f.members = [];
         if (!f.members.includes(applicantName)) f.members.push(applicantName);
@@ -221,23 +202,37 @@ function handleFactionJoinRequest(factionId, applicantName, isAccept) {
     }
     persistFactionsData();
 }
-// --- ЕДИНЫЙ ХАБ УПРАВЛЕНИЯ ПАРТИЕЙ (ВКЛАДКИ В ОДНОМ ОКНЕ + МЕНЮ «•••» ДЛЯ DEV) ---
-let activeFactionHubTab = 'roles';
+function switchFactionHubTab(tabName) {
+    activeFactionHubTab = tabName;
+    const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === managingRolesFactionId; }) : null;
+    if (f) renderFactionHubTabs(f);
+}
 
-function openFactionHubModal(factionId, startTab) {
-    if (!requireAuthForAction('🔐 Войдите в аккаунт.')) return;
+function saveFactionSettingsFromHub(factionId) {
     const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === factionId; }) : null;
     if (!f) return;
 
-    managingRolesFactionId = factionId;
-    activeFactionHubTab = startTab || 'roles';
+    const newName = document.getElementById('hubEditFactionName').value.trim();
+    const newDesc = document.getElementById('hubEditFactionDesc').value.trim();
+    const newColor = document.getElementById('hubEditFactionColor').value;
+    const isClosed = document.getElementById('hubEditFactionPrivacy').value === 'closed';
+    if (!newName) { toast('Название не может быть пустым!', 'error'); return; }
 
-    const titleEl = document.getElementById('factionRolesModalTitle');
-    if (titleEl) titleEl.textContent = '⚙️ Управление: «' + (f.name || f.title || 'Движение') + '»';
+    if ('name' in f) f.name = newName;
+    if ('title' in f) f.title = newName;
+    if (!('name' in f) && !('title' in f)) f.name = newName;
+    if ('description' in f) f.description = newDesc;
+    if ('desc' in f) f.desc = newDesc;
+    if (!('description' in f) && !('desc' in f)) f.description = newDesc;
 
+    f.color = newColor;
+    f.isClosed = isClosed;
+    f.closed = isClosed;
+    if ('type' in f) f.type = isClosed ? 'closed' : 'open';
+
+    persistFactionsData();
     renderFactionHubTabs(f);
-    const modal = document.getElementById('factionRolesModal');
-    if (modal) modal.classList.add('open');
+    toast('✅ Настройки движения обновлены!', 'success');
 }
 
 function renderFactionHubTabs(f) {
@@ -248,7 +243,7 @@ function renderFactionHubTabs(f) {
     const isLeaderOrDev = isDev() || f.leader === me;
     const canRoles = isLeaderOrDev || hasFactionPerm(f, me, 'canAssign');
     const canDiplo = f.leader === me || hasFactionPerm(f, me, 'canDiplomacy');
-    const canEdit = isLeaderOrDev || hasFactionPerm(f, me, 'canEdit');
+    const canEdit = f.leader === me || hasFactionPerm(f, me, 'canEdit');
 
     let hubNav = document.getElementById('factionHubNavBar');
     if (!hubNav) {
@@ -257,18 +252,14 @@ function renderFactionHubTabs(f) {
         hubNav.className = 'sug-filter-group';
         hubNav.style.marginBottom = '10px';
         const topHead = modalBox.querySelector('.creator-top');
-        if (topHead && topHead.nextSibling) {
-            modalBox.insertBefore(hubNav, topHead.nextSibling);
-        }
+        if (topHead && topHead.nextSibling) modalBox.insertBefore(hubNav, topHead.nextSibling);
     }
 
     hubNav.innerHTML =
         (canRoles ? '<button type="button" class="sug-filter-btn' + (activeFactionHubTab === 'roles' ? ' active' : '') + '" onclick="switchFactionHubTab(\'roles\')">🎖️ Роли и состав</button>' : '') +
         (canDiplo ? '<button type="button" class="sug-filter-btn' + (activeFactionHubTab === 'diplo' ? ' active' : '') + '" onclick="switchFactionHubTab(\'diplo\')">🌐 Дипломатия</button>' : '') +
-        (canEdit  ? '<button type="button" class="sug-filter-btn' + (activeFactionHubTab === 'emblem' ? ' active' : '') + '" onclick="switchFactionHubTab(\'emblem\')">🖼️ Герб</button>' : '') +
-        (canEdit && typeof openEditFactionModal === 'function'
-            ? '<button type="button" class="sug-filter-btn" onclick="closeFactionRolesModal(); openEditFactionModal(' + f.id + ');">✏️ Настройки партии</button>'
-            : '');
+        ((isDev() || canEdit) ? '<button type="button" class="sug-filter-btn' + (activeFactionHubTab === 'emblem' ? ' active' : '') + '" onclick="switchFactionHubTab(\'emblem\')">🖼️ Герб</button>' : '') +
+        (canEdit  ? '<button type="button" class="sug-filter-btn' + (activeFactionHubTab === 'settings' ? ' active' : '') + '" onclick="switchFactionHubTab(\'settings\')">✏️ Настройки</button>' : '');
 
     const creatorBox = document.getElementById('factionRoleCreatorBox');
     const rolesListWrap = document.getElementById('factionRolesExistingList')?.parentElement;
@@ -304,20 +295,29 @@ function renderFactionHubTabs(f) {
         extraPanel.style.padding = '16px 0';
         extraPanel.innerHTML =
             (typeof renderFactionEmblemHTML === 'function' ? renderFactionEmblemHTML(f, 84) : '') +
-            '<div class="muted-text">Рекомендуется квадратное изображение (сжимается автоматически)</div>' +
+            '<div class="muted-text">Рекомендуется квадратное изображение</div>' +
             '<div style="display:flex;gap:8px;">' +
-                '<button type="button" class="publish-btn action-sm" onclick="uploadFactionAvatar(' + f.id + ')">🖼️ Загрузить новый герб</button>' +
-                (f.avatar ? '<button type="button" class="ban-btn action-sm" onclick="removeFactionAvatar(' + f.id + '); renderFactionHubTabs(factions.find(x=>x.id===' + f.id + '));">🗑️ Удалить герб</button>' : '') +
+                '<button type="button" class="publish-btn action-sm" onclick="uploadFactionAvatar(' + f.id + ')">🖼️ Загрузить герб</button>' +
+                (f.avatar ? '<button type="button" class="ban-btn action-sm" onclick="removeFactionAvatar(' + f.id + ')">🗑️ Удалить герб</button>' : '') +
             '</div>';
+    } else if (activeFactionHubTab === 'settings') {
+        extraPanel.style.display = 'flex';
+        extraPanel.style.flexDirection = 'column';
+        extraPanel.style.gap = '10px';
+        const curName = f.name || f.title || '';
+        const curDesc = f.description || f.desc || '';
+        const curColor = /^#[0-9a-fA-F]{3,8}$/.test(f.color || '') ? f.color : '#5b7cfa';
+        const isClosed = Boolean(f.isClosed || f.closed || f.type === 'closed');
+        extraPanel.innerHTML =
+            '<div><label class="field-label">Название движения:</label><input type="text" id="hubEditFactionName" value="' + esc(curName) + '" maxlength="32"></div>' +
+            '<div><label class="field-label">Описание и манифест:</label><textarea id="hubEditFactionDesc" rows="3" maxlength="300">' + esc(curDesc) + '</textarea></div>' +
+            '<div class="creator-row">' +
+                '<div><label class="field-label">Цвет:</label><input type="color" id="hubEditFactionColor" value="' + esc(curColor) + '" style="width:100%;height:38px;"></div>' +
+                '<div><label class="field-label">Режим вступления:</label><select id="hubEditFactionPrivacy" class="admin-select" style="width:100%;height:38px;"><option value="open"' + (!isClosed ? ' selected' : '') + '>🌍 Открытое</option><option value="closed"' + (isClosed ? ' selected' : '') + '>🔒 Закрытое</option></select></div>' +
+            '</div>' +
+            '<button type="button" class="publish-btn" style="width:100%;" onclick="saveFactionSettingsFromHub(' + f.id + ')">💾 Сохранить настройки</button>';
     }
 }
-
-function switchFactionHubTab(tabName) {
-    activeFactionHubTab = tabName;
-    const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === managingRolesFactionId; }) : null;
-    if (f) renderFactionHubTabs(f);
-}
-
 function renderFactionRolesModalContent() {
     const rolesListEl = document.getElementById('factionRolesExistingList');
     const membersListEl = document.getElementById('factionRolesMembersList');
@@ -330,7 +330,7 @@ function renderFactionRolesModalContent() {
     const roles = Array.isArray(f.customRoles) ? f.customRoles : [];
     const isLeaderOrDev = isDev() || f.leader === currentUser.name;
     const canAssign = isLeaderOrDev || hasFactionPerm(f, currentUser.name, 'canAssign');
-    const canKick = hasFactionPerm(f, currentUser.name, 'canKick');
+    const canKick = isDev() || hasFactionPerm(f, currentUser.name, 'canKick');
 
     if (countLabel) countLabel.textContent = roles.length + ' / 12';
 
@@ -354,7 +354,6 @@ function renderFactionRolesModalContent() {
     membersListEl.innerHTML = members.map(function (m) {
         const isLeader = m === f.leader;
         const curRoleId = (f.memberRoles && f.memberRoles[m]) || '';
-
         let controlHTML = '';
         if (isLeader) {
             controlHTML = '<span class="faction-badge" style="color:var(--gold);border-color:rgba(251,191,36,.5);">👑 Глава движения</span>';
@@ -364,14 +363,13 @@ function renderFactionRolesModalContent() {
             }).join('');
             controlHTML =
                 '<select class="admin-select" style="padding:5px 8px;font-size:12px;" onchange="assignMemberFactionRole(\'' + attrStr(m) + '\', this.value)">' + opts + '</select>' +
-                (canKick ? '<button type="button" class="ban-btn" style="padding:5px 8px;font-size:11px;" onclick="kickMemberByOfficer(' + f.id + ', \'' + attrStr(m) + '\')" title="Исключить">👢</button>' : '');
+                (canKick ? '<button type="button" class="ban-btn" style="padding:5px 8px;font-size:11px;" onclick="kickMemberByOfficer(' + f.id + ', \'' + attrStr(m) + '\')">👢</button>' : '');
         } else {
             const rObj = getMemberRoleObj(f, m);
             controlHTML = rObj
                 ? '<span class="shop-custom-title" style="color:' + esc(rObj.color) + ';border-color:' + esc(rObj.color) + ';">' + esc(rObj.name) + '</span>'
                 : '<span class="muted-text">Участник</span>';
         }
-
         return '<div class="diplomacy-target-row">' +
             '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' + renderAvatarHTML(m, true) + renderNickHTML(m) + '</div>' +
             '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' + controlHTML + '</div>' +
@@ -389,7 +387,7 @@ if (typeof refreshPostAsFactionSelect === 'function') {
         const available = factions.filter(function (f) {
             const fName = f && (f.name || f.title);
             if (!f || !fName || f.isSystem || fName === 'Управа Людограда') return false;
-            return hasFactionPerm(f, currentUser.name, 'canPost');
+            return (isDev() && f.leader === currentUser.name) || hasFactionPerm(f, currentUser.name, 'canPost');
         });
         if (available.length === 0) {
             sel.style.display = 'none';
@@ -410,9 +408,9 @@ if (typeof refreshPostAsFactionSelect === 'function') {
 }
 
 if (typeof renderFactions === 'function') {
-    const origRenderFactionsClean = renderFactions;
+    const origRenderFactionsFinal = renderFactions;
     renderFactions = function () {
-        origRenderFactionsClean();
+        origRenderFactionsFinal();
 
         const container = document.getElementById('factionsContainer');
         if (!container || !Array.isArray(factions)) return;
@@ -429,12 +427,15 @@ if (typeof renderFactions === 'function') {
                 hasFactionPerm(f, me, 'canDiplomacy') ||
                 hasFactionPerm(f, me, 'canEdit')
             );
-            const canAccept = !isGuest && hasFactionPerm(f, me, 'canAccept');
+            const canAccept = !isGuest && (isDev() || hasFactionPerm(f, me, 'canAccept'));
             const isMember = !isGuest && Array.isArray(f.members) && f.members.includes(me);
 
             card.querySelectorAll('.faction-avatar-btn, .faction-diplo-btn, .faction-roles-btn').forEach(function (b) { b.remove(); });
             card.querySelectorAll('.faction-leave-btn').forEach(function (b) {
                 if (b.textContent.trim() === '✕') b.remove();
+            });
+            card.querySelectorAll('button').forEach(function (b) {
+                if (b.disabled && b.textContent.includes('Закрыто')) b.remove();
             });
 
             const rightActions = card.firstElementChild ? card.firstElementChild.lastElementChild : null;
@@ -468,6 +469,8 @@ if (typeof renderFactions === 'function') {
                         { label: '🎖️ Роли и состав', fn: function () { openFactionHubModal(f.id, 'roles'); } },
                         { label: '🖼️ Герб партии', fn: function () { openFactionHubModal(f.id, 'emblem'); } }
                     ].forEach(function (it) {
+
+
                         const b = document.createElement('button');
                         b.type = 'button';
                         b.className = 'god-menu-item';
@@ -489,11 +492,13 @@ if (typeof renderFactions === 'function') {
                     rightActions.insertBefore(dotsWrap, rightActions.firstChild);
                 }
             }
+
             const oldStaff = card.querySelector('.faction-staff-roles-box');
             if (oldStaff) oldStaff.remove();
 
             if (f.memberRoles && Array.isArray(f.customRoles) && f.customRoles.length > 0) {
-                const titled = (Array.isArray(f.members) ? f.members : []).filter(function (m) {
+                const membersArr = Array.isArray(f.members) ? f.members : [];
+                const titled = membersArr.filter(function (m) {
                     return m !== f.leader && Boolean(getMemberRoleObj(f, m));
                 });
                 if (titled.length > 0) {
@@ -514,10 +519,7 @@ if (typeof renderFactions === 'function') {
                     card.appendChild(box);
                 }
             }
-            // Убираем старую некликабельную заглушку «🔒 Закрыто»
-            card.querySelectorAll('button').forEach(function (b) {
-                if (b.disabled && b.textContent.includes('Закрыто')) b.remove();
-            });
+
             const isClosed = Boolean(f.isClosed || f.closed || f.type === 'closed' || card.textContent.includes('Закрытое'));
             if (isClosed && !isGuest && !isMember && !card.querySelector('.faction-apply-btn')) {
                 const applied = Array.isArray(f.joinRequests) && f.joinRequests.some(function (r) { return r && r.user === me; });
