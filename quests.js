@@ -1,5 +1,5 @@
 /* =========================================================
-   ЛЮДОГРАД · ЕЖЕДНЕВНЫЕ ПОРУЧЕНИЯ УПРАВЫ (ПОЛНАЯ СИНХРОНИЗАЦИЯ)
+   ЛЮДОГРАД · ЕЖЕДНЕВНЫЕ ПОРУЧЕНИЯ УПРАВЫ (ПРЯМАЯ СИНХРОНИЗАЦИЯ)
    ========================================================= */
 
 const DAILY_QUESTS_LIST = [
@@ -13,11 +13,56 @@ if (!allDailyQuestsState || typeof allDailyQuestsState !== 'object' || Array.isA
     allDailyQuestsState = {};
 }
 
+let isQuestsSyncing = false;
+
 function getTodayQuestKey() {
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
+async function syncQuestsWithSupabase(forcePushLocal) {
+    if (typeof sbClient === 'undefined' || !sbClient || isQuestsSyncing) return;
+    isQuestsSyncing = true;
+    try {
+        if (forcePushLocal) {
+            await sbClient.from('app_state').upsert({ key: 'quests', data: allDailyQuestsState }, { onConflict: 'key' });
+        } else {
+            const { data, error } = await sbClient.from('app_state').select('data').eq('key', 'quests').maybeSingle();
+            if (!error && data && data.data && typeof data.data === 'object') {
+                const remote = data.data;
+                const userKey = (!isGuestUser() && currentUser && currentUser.name) ? currentUser.name : null;
+                const today = getTodayQuestKey();
+
+                if (userKey && allDailyQuestsState[userKey] && allDailyQuestsState[userKey].date === today) {
+                    const loc = allDailyQuestsState[userKey];
+                    const rem = remote[userKey] && remote[userKey].date === today ? remote[userKey] : null;
+                    const locScore = (loc.progress?.comments || 0) + (loc.progress?.poll || 0) + (loc.progress?.reacts || 0) + Object.keys(loc.claimed || {}).length * 10;
+                    const remScore = rem ? ((rem.progress?.comments || 0) + (rem.progress?.poll || 0) + (rem.progress?.reacts || 0) + Object.keys(rem.claimed || {}).length * 10) : -1;
+
+                    if (locScore > remScore) {
+                        const merged = Object.assign({}, remote, { [userKey]: loc });
+                        allDailyQuestsState = merged;
+                        localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
+                        await sbClient.from('app_state').upsert({ key: 'quests', data: allDailyQuestsState }, { onConflict: 'key' });
+                        renderDailyQuestsWidget();
+                        return;
+                    }
+                }
+
+                if (JSON.stringify(allDailyQuestsState) !== JSON.stringify(remote)) {
+                    allDailyQuestsState = Object.assign({}, remote);
+                    localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
+                    renderDailyQuestsWidget();
+                    if (typeof renderPosts === 'function') renderPosts();
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('syncQuestsWithSupabase:', e);
+    } finally {
+        isQuestsSyncing = false;
+    }
+}
 function getMyDailyQuestData() {
     const today = getTodayQuestKey();
     const userKey = (!isGuestUser() && currentUser && currentUser.name) ? currentUser.name : 'guest';
@@ -43,13 +88,9 @@ function getMyDailyQuestData() {
     if (!data.claimed) data.claimed = {};
     if (!Array.isArray(data.reactedPostIds)) data.reactedPostIds = [];
 
-    // Если подхватили старый локальный прогресс, которого ещё нет в облаке — сразу пушим в Supabase!
     if (userKey !== 'guest' && legacyRec && legacyRec.date === today && !cloudRec) {
         allDailyQuestsState[userKey] = data;
         localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
-        setTimeout(function () {
-            if (typeof pushStateToCloud === 'function') pushStateToCloud('quests', allDailyQuestsState);
-        }, 800);
     }
 
     return { userKey: userKey, data: data };
@@ -60,9 +101,7 @@ function saveMyDailyQuestData(wrap) {
         allDailyQuestsState[wrap.userKey] = wrap.data;
         localStorage.setItem('rp_quests', JSON.stringify(allDailyQuestsState));
         localStorage.setItem('rp_daily_quests_' + wrap.userKey, JSON.stringify(wrap.data));
-        if (typeof pushStateToCloud === 'function') {
-            pushStateToCloud('quests', allDailyQuestsState);
-        }
+        syncQuestsWithSupabase(true);
     }
     renderDailyQuestsWidget();
 }
@@ -148,7 +187,6 @@ if (typeof calculateUserInfluence === 'function') {
         return res;
     };
 }
-
 document.addEventListener('click', function (e) {
     if (isGuestUser()) return;
     const target = e.target;
@@ -200,48 +238,87 @@ function renderDailyQuestsWidget() {
         rightCol.appendChild(box);
     }
 
+    box.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'online-widget-head';
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'online-widget-title';
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = '🎯 Ежедневные поручения';
+    titleWrap.appendChild(titleSpan);
+    head.appendChild(titleWrap);
+    box.appendChild(head);
+
     if (isGuestUser()) {
-        box.innerHTML =
-            '<div class="online-widget-head">' +
-                '<div class="online-widget-title"><span>🎯 Ежедневные поручения</span></div>' +
-            '</div>' +
-            '<div class="muted-text" style="font-size:12.5px;line-height:1.45;">Войдите в паспорт, чтобы выполнять ежедневные задания и получать бонусные ОВ и гроши.</div>';
+        const hint = document.createElement('div');
+        hint.className = 'muted-text';
+        hint.style.cssText = 'font-size:12.5px;line-height:1.45;';
+        hint.textContent = 'Войдите в паспорт, чтобы выполнять ежедневные задания и получать бонусные ОВ и гроши.';
+        box.appendChild(hint);
         return;
     }
 
     const wrap = getMyDailyQuestData();
-    const rowsHTML = DAILY_QUESTS_LIST.map(function (q) {
+    const listEl = document.createElement('div');
+    listEl.className = 'daily-quests-list';
+
+    DAILY_QUESTS_LIST.forEach(function (q) {
         const cur = Math.min(q.target, Number(wrap.data.progress[q.id]) || 0);
         const isDone = cur >= q.target;
         const isClaimed = Boolean(wrap.data.claimed[q.id]);
         const pct = Math.round((cur / q.target) * 100);
 
-        let actionHTML = '<span class="quest-progress-pill">' + cur + ' / ' + q.target + '</span>';
+        const item = document.createElement('div');
+        item.className = 'daily-quest-item' + (isDone && !isClaimed ? ' ready' : '');
+
+        const top = document.createElement('div');
+        top.className = 'daily-quest-top';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'daily-quest-name';
+        nameSpan.textContent = q.icon + ' ' + q.title;
+        top.appendChild(nameSpan);
+
         if (isClaimed) {
-            actionHTML = '<span class="quest-claimed-tag">✓ Получено</span>';
+            const doneTag = document.createElement('span');
+            doneTag.className = 'quest-claimed-tag';
+            doneTag.textContent = '✓ Получено';
+            top.appendChild(doneTag);
         } else if (isDone) {
-            actionHTML = '<button type="button" class="quest-claim-btn" onclick="claimDailyQuestReward(\'' + q.id + '\')">🎁 +' + q.rewardOv + ' ОВ</button>';
+            const claimBtn = document.createElement('button');
+            claimBtn.type = 'button';
+            claimBtn.className = 'quest-claim-btn';
+            claimBtn.textContent = '🎁 +' + q.rewardOv + ' ОВ';
+            claimBtn.onclick = function () { claimDailyQuestReward(q.id); };
+            top.appendChild(claimBtn);
+        } else {
+            const pill = document.createElement('span');
+            pill.className = 'quest-progress-pill';
+            pill.textContent = cur + ' / ' + q.target;
+            top.appendChild(pill);
         }
 
-        return '<div class="daily-quest-item' + (isDone && !isClaimed ? ' ready' : '') + '">' +
-            '<div class="daily-quest-top">' +
-                '<span class="daily-quest-name">' + q.icon + ' ' + esc(q.title) + '</span>' +
-                actionHTML +
-            '</div>' +
-            '<div class="daily-quest-sub">' +
-                '<span>Награда: +' + q.rewardOv + ' ОВ и +' + q.rewardGroshi + ' 🪙</span>' +
-            '</div>' +
-            '<div class="daily-quest-bar"><div class="daily-quest-fill" style="width:' + pct + '%;"></div></div>' +
-        '</div>';
-    }).join('');
+        const sub = document.createElement('div');
+        sub.className = 'daily-quest-sub';
+        sub.textContent = 'Награда: +' + q.rewardOv + ' ОВ и +' + q.rewardGroshi + ' 🪙';
 
-    box.innerHTML =
-        '<div class="online-widget-head">' +
-            '<div class="online-widget-title"><span>🎯 Ежедневные поручения</span></div>' +
-        '</div>' +
-        '<div class="daily-quests-list">' + rowsHTML + '</div>';
+        const bar = document.createElement('div');
+        bar.className = 'daily-quest-bar';
+        const fill = document.createElement('div');
+        fill.className = 'daily-quest-fill';
+        fill.style.width = pct + '%';
+        bar.appendChild(fill);
+
+        item.appendChild(top);
+        item.appendChild(sub);
+        item.appendChild(bar);
+        listEl.appendChild(item);
+    });
+
+    box.appendChild(listEl);
 }
 
 renderDailyQuestsWidget();
-setTimeout(renderDailyQuestsWidget, 600);
-setTimeout(renderDailyQuestsWidget, 1800);
+setTimeout(function () { syncQuestsWithSupabase(false); }, 1000);
+setInterval(function () { syncQuestsWithSupabase(false); }, 8000);
