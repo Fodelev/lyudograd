@@ -30,7 +30,10 @@ const CLOUD_STATE_KEYS = {
     rp_karma: 'karma',
     rp_workbooks: 'workbooks',
     rp_faction_hq: 'faction_hq',
-    rp_quests: 'quests'
+    rp_quests: 'quests',
+    rp_news_ticker: 'news_ticker',
+    rp_black_market: 'black_market',
+    rp_contracts: 'contracts'
 };
 
 const ALL_CLOUD_KEYS = Object.values(CLOUD_STATE_KEYS);
@@ -201,6 +204,35 @@ function applyCloudStateRow(key, data, force) {
             writeLocalState('rp_quests', allDailyQuestsState);
             if (typeof renderDailyQuestsWidget === 'function') renderDailyQuestsWidget();
             if (typeof renderPosts === 'function') renderPosts();
+        }
+        return;
+    }
+    if (key === 'news_ticker' && typeof data === 'object' && !Array.isArray(data)) {
+        if (!force && statePushInFlight['news_ticker']) return;
+        if (typeof newsTickerState !== 'undefined' && JSON.stringify(newsTickerState) !== JSON.stringify(data)) {
+            newsTickerState = Object.assign({ mskDay: '', items: [] }, data);
+            writeLocalState('rp_news_ticker', newsTickerState);
+            if (typeof renderNewsTicker === 'function') renderNewsTicker();
+        }
+        return;
+    }
+    if (key === 'black_market' && typeof data === 'object' && !Array.isArray(data)) {
+        if (!force && statePushInFlight['black_market']) return;
+        if (typeof blackMarketState !== 'undefined' && JSON.stringify(blackMarketState) !== JSON.stringify(data)) {
+            blackMarketState = Object.assign({ keys: {}, shields: {}, wiretapCooldowns: {} }, data);
+            writeLocalState('rp_black_market', blackMarketState);
+            if (typeof refreshBlackMarketUI === 'function') refreshBlackMarketUI();
+        }
+        return;
+    }
+    if (key === 'contracts' && Array.isArray(data)) {
+        if (!force && statePushInFlight['contracts']) return;
+        const merged = mergeCloudArrayWithLocal(data, contractsList, lastSyncedState['contracts']);
+        if (JSON.stringify(contractsList) !== JSON.stringify(merged)) {
+            contractsList = merged;
+            lastSyncedState['contracts'] = cloneJson(merged);
+            writeLocalState('rp_contracts', contractsList);
+            if (typeof refreshBlackMarketUI === 'function') refreshBlackMarketUI();
         }
         return;
     }

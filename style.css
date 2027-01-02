@@ -3367,3 +3367,4 @@ img[src="favicon.png"] { object-fit: contain !important; }
     font-family: inherit;
     font-size: 13.5px;
 }
+#cityNewsTickerBar { width: 100% !important; max-width: 700px !important; }
