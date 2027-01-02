@@ -573,7 +573,8 @@ initCloudSync();
 })();
 // ---------- АВТОРИЗАЦИЯ И ПРОФИЛИ В SUPABASE ----------
 function loginToInternalEmail(login) {
-    return String(login || '').trim().toLowerCase() + '@lyudograd.local';
+    const clean = String(login || '').trim().toLowerCase();
+    return clean.includes('@') ? clean : (clean + '@gmail.com');
 }
 
 function showAuthError(msg) {
@@ -710,7 +711,12 @@ async function submitAuth() {
                 password: passVal
             });
             if (signInErr) {
-                showAuthError('Неверный логин или пароль.');
+                const msg = String(signInErr.message || '');
+                if (msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('CLOSED')) {
+                    showAuthError('Нет связи с сервером облака (провайдер блокирует Supabase — попробуйте включить VPN).');
+                } else {
+                    showAuthError('Неверный логин или пароль.');
+                }
                 return;
             }
 
