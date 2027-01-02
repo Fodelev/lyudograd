@@ -2,7 +2,7 @@
    ЛЮДОГРАД · ОБЛАКО (SUPABASE: АВТОРИЗАЦИЯ И СИНХРОНИЗАЦИЯ)
    ========================================================= */
 
-const SUPABASE_URL = 'https://anunjqlblynsfphznygg.supabase.co';
+const SUPABASE_URL = 'https://lyudograd.vercel.app';
 const SUPABASE_KEY = 'sb_publishable_TLiIBHtxf24AhHo1-m2y-A_jXdaKlT1';
 
 let sbClient = null;
@@ -521,9 +521,6 @@ async function updateMyLastSeenInCloud() {
     if (currentUser.id) {
         try {
             await sbClient.from('profiles').update({ last_seen: nowIso }).eq('id', currentUser.id);
-        } catch (e) {}
-        try {
-            await sbClient.from('profiles').update({ lastSeen: nowIso }).eq('id', currentUser.id);
         } catch (e) {}
     }
     if (typeof pushStateToCloud === 'function' && typeof usersRegistry === 'object') {
