@@ -125,6 +125,13 @@ function buyOrEquipAvatarFrame(frameId) {
     buyAvatarFrame();
 }
 
+function findShopPinSelect() {
+    return document.getElementById('shopPinPostSelect') ||
+        document.getElementById('pinPostSelect') ||
+        document.querySelector('#shop .shop-item-card:nth-child(3) select') ||
+        document.querySelector('#shop select');
+}
+
 function buyPinnedPostSlot() {
     if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы закреплять посты.')) return;
     if (getActivePinnedPostId()) {
@@ -132,10 +139,12 @@ function buyPinnedPostSlot() {
         return;
     }
 
-    const selects = document.querySelectorAll('#shop select');
-    const sel = selects[selects.length - 1];
+    const sel = findShopPinSelect();
     const postId = sel ? Number(sel.value) : 0;
-    if (!postId) { toast('Выберите свой пост из списка!', 'error'); return; }
+    if (!postId) {
+        toast('Выберите свой пост из списка!', 'error');
+        return;
+    }
 
     if (!spendGroshi(currentUser.name, SHOP_PIN_PRICE, 'Закрепление поста на 24 часа')) {
         toast('Недостаточно грошей! Нужно ' + SHOP_PIN_PRICE + ' 🪙.', 'error');
@@ -152,8 +161,12 @@ function buyPinnedPostSlot() {
     if (typeof renderPosts === 'function') renderPosts();
     toast('📌 Пост закреплён вверху Общей площади на 24 часа!', 'success');
 }
+
 function buyNewspaperTheme() {
     if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы покупать товары в Лавке.')) return;
+    if (!shopState.newspaperThemes || typeof shopState.newspaperThemes !== 'object') {
+        shopState.newspaperThemes = {};
+    }
     const me = currentUser.name;
     if (shopState.newspaperThemes[me]) {
         if (typeof applyCityTheme === 'function') applyCityTheme('newspaper');
@@ -170,24 +183,6 @@ function buyNewspaperTheme() {
     refreshShopWidgets();
     toast('📰 Тема «Ведомости Людограда» куплена и активирована!', 'success');
 }
-
-function removeShopAttr(type) {
-    if (isGuestUser() || !currentUser || !currentUser.name) return;
-    const me = currentUser.name;
-    if (type === 'title' && shopState.titles[me]) {
-        delete shopState.titles[me];
-        toast('Титул снят.', 'info');
-    } else if (type === 'frame' && shopState.frames[me]) {
-        delete shopState.frames[me];
-        toast('Рамка аватара снята.', 'info');
-    }
-    saveShopState();
-    refreshShopWidgets();
-    if (typeof renderPosts === 'function') renderPosts();
-    if (typeof renderProfile === 'function') renderProfile();
-    if (typeof updateTopAvatar === 'function') updateTopAvatar();
-}
-
 function injectNewspaperShopCard() {
     const grid = document.querySelector('#shop .shop-grid');
     if (!grid) return;
@@ -201,18 +196,109 @@ function injectNewspaperShopCard() {
     const card = document.createElement('div');
     card.id = 'shopNewspaperLotCard';
     card.className = 'shop-item-card';
-    card.innerHTML =
-        '<div class="shop-item-top">' +
-            '<span class="shop-item-icon">📰</span>' +
-            '<span class="shop-price-tag">' + (hasPaper ? '✓ Куплено' : (SHOP_NEWSPAPER_PRICE + ' 🪙')) + '</span>' +
-        '</div>' +
-        '<h3 class="shop-item-title">Тема «Ведомости Людограда»</h3>' +
-        '<p class="shop-item-desc">Эксклюзивное печатное оформление всего города в стиле старой архивной газеты. Остаётся навсегда.</p>' +
-        '<button type="button" class="' + (hasPaper ? 'unban-btn' : 'publish-btn') + '" style="width:100%;margin-top:auto;" onclick="buyNewspaperTheme()">' +
-            (hasPaper ? '✓ Куплено · Включить' : ('Купить за ' + SHOP_NEWSPAPER_PRICE + ' 🪙')) +
-        '</button>';
 
+    const top = document.createElement('div');
+    top.className = 'shop-item-top';
+    top.innerHTML = '<span class="shop-item-icon">📰</span>' +
+        '<span class="shop-price-tag">' + (hasPaper ? '✓ Куплено' : (SHOP_NEWSPAPER_PRICE + ' 🪙')) + '</span>';
+
+    const h3 = document.createElement('h3');
+    h3.className = 'shop-item-title';
+    h3.textContent = 'Тема «Ведомости Людограда»';
+
+    const p = document.createElement('p');
+    p.className = 'shop-item-desc';
+    p.textContent = 'Эксклюзивное печатное оформление всего города в стиле старой архивной газеты. Остаётся навсегда.';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = hasPaper ? 'unban-btn' : 'publish-btn';
+    btn.style.cssText = 'width:100%;margin-top:auto;';
+    btn.textContent = hasPaper ? '✓ Куплено · Включить' : ('Купить за ' + SHOP_NEWSPAPER_PRICE + ' 🪙');
+    btn.onclick = buyNewspaperTheme;
+
+    card.appendChild(top);
+    card.appendChild(h3);
+    card.appendChild(p);
+    card.appendChild(btn);
     grid.appendChild(card);
+}
+
+function refreshShopWidgets() {
+    const me = (!isGuestUser() && currentUser) ? currentUser.name : '';
+    const bal = (me && typeof getUserBalance === 'function') ? getUserBalance(me) : 0;
+
+    const topBalPill = document.querySelector('#shop .header-card .shop-price-tag, #shop .feed-header .shop-price-tag, #shop .header-card > div:last-child, #shop .header-card > span:last-child');
+    if (topBalPill && topBalPill.textContent.includes('Баланс')) {
+        topBalPill.textContent = 'Баланс: ' + bal + ' 🪙';
+    }
+
+    const activeBar = document.querySelector('#shop .shop-active-bar');
+    if (activeBar) {
+        const items = [];
+        if (me) {
+            const tObj = shopState.titles[me];
+            if (tObj && tObj.text) {
+                const col = /^#[0-9a-fA-F]{3,8}$/.test(tObj.color || '') ? tObj.color : '#a855f7';
+                items.push(
+                    '<span class="faction-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;color:' + esc(col) + ';border-color:' + esc(col) + '88;background:' + esc(col) + '1a;">' +
+                        '🏷️ ' + esc(tObj.text) +
+                        '<button type="button" onclick="removeShopAttr(\'title\')" title="Снять титул" style="background:none;border:none;color:inherit;cursor:pointer;font-size:11px;padding:0 0 0 2px;opacity:.8;">✕</button>' +
+                    '</span>'
+                );
+            }
+            const fCol = getUserFrameColor(me);
+            if (fCol) {
+                items.push(
+                    '<span class="faction-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;color:' + esc(fCol) + ';border-color:' + esc(fCol) + '88;background:' + esc(fCol) + '1a;box-shadow:0 0 10px ' + esc(fCol) + '26;">' +
+                        '💫 Неоновая рамка' +
+                        '<button type="button" onclick="removeShopAttr(\'frame\')" title="Снять рамку" style="background:none;border:none;color:inherit;cursor:pointer;font-size:11px;padding:0 0 0 2px;opacity:.8;">✕</button>' +
+                    '</span>'
+                );
+            }
+            if (shopState.newspaperThemes && shopState.newspaperThemes[me]) {
+                items.push(
+                    '<span class="faction-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;color:var(--gold);border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.14);">' +
+                        '📰 Ведомости Людограда' +
+                    '</span>'
+                );
+            }
+        }
+        if (items.length > 0) {
+            activeBar.style.display = 'flex';
+            activeBar.innerHTML = '<span class="muted-text" style="font-weight:700;">Ваши атрибуты:</span> ' + items.join(' ');
+        } else {
+            activeBar.style.display = 'none';
+            activeBar.innerHTML = '';
+        }
+    }
+
+    const pinStatusBox = document.querySelector('#shop .shop-pin-status');
+    if (pinStatusBox) {
+        const activePinId = getActivePinnedPostId();
+        if (activePinId && shopState.pinnedPost) {
+            const leftMs = Math.max(0, Number(shopState.pinnedPost.expiresAt) - Date.now());
+            const hrs = Math.floor(leftMs / 3600000);
+            const mins = Math.floor((leftMs % 3600000) / 60000);
+            pinStatusBox.innerHTML = '⏳ Слот занят (<strong>' + esc(shopState.pinnedPost.author || 'житель') + '</strong>) · освободится через ' + hrs + ' ч. ' + mins + ' мин.';
+        } else {
+            pinStatusBox.innerHTML = '🟢 Слот свободен — ваш пост поднимется на самый верх!';
+        }
+    }
+
+    const sel = findShopPinSelect();
+    if (sel) {
+        const myPosts = Array.isArray(posts)
+            ? posts.filter(function (p) { return p && p.author === me && !p.isAnon; }).slice(0, 25)
+            : [];
+        sel.innerHTML = myPosts.length === 0
+            ? '<option value="">Нет доступных постов</option>'
+            : myPosts.map(function (p) {
+                return '<option value="' + p.id + '">' + esc(String(p.text || 'Пост без текста').slice(0, 48)) + '</option>';
+            }).join('');
+    }
+
+    injectNewspaperShopCard();
 }
 
 function refreshShopWidgets() {
