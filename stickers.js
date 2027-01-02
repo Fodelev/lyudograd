@@ -38,12 +38,18 @@ async function syncStickersFromCloud() {
     try {
         const { data, error } = await sbClient.from('app_state').select('data').eq('key', 'stickers').maybeSingle();
         if (!error && data && Array.isArray(data.data)) {
+            if (data.data.length === 0 && cityStickersPack.length > 0) {
+                saveCityStickersPack();
+                return;
+            }
             if (JSON.stringify(cityStickersPack) !== JSON.stringify(data.data)) {
                 cityStickersPack = data.data;
                 localStorage.setItem('rp_stickers', JSON.stringify(cityStickersPack));
                 renderCityStickersGrid();
                 applyStickersToMessagesAndPosts();
             }
+        } else if (cityStickersPack.length > 0) {
+            saveCityStickersPack();
         }
     } catch (e) {}
 }

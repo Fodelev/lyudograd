@@ -33,7 +33,8 @@ const CLOUD_STATE_KEYS = {
     rp_quests: 'quests',
     rp_news_ticker: 'news_ticker',
     rp_black_market: 'black_market',
-    rp_contracts: 'contracts'
+    rp_contracts: 'contracts',
+    rp_stickers: 'stickers'
 };
 
 const ALL_CLOUD_KEYS = Object.values(CLOUD_STATE_KEYS);
@@ -233,6 +234,18 @@ function applyCloudStateRow(key, data, force) {
             lastSyncedState['contracts'] = cloneJson(merged);
             writeLocalState('rp_contracts', contractsList);
             if (typeof refreshBlackMarketUI === 'function') refreshBlackMarketUI();
+        }
+        return;
+    }
+    if (key === 'stickers' && Array.isArray(data)) {
+        if (!force && statePushInFlight['stickers']) return;
+        const merged = mergeCloudArrayWithLocal(data, stickersList, lastSyncedState['stickers']);
+        if (JSON.stringify(stickersList) !== JSON.stringify(merged)) {
+            stickersList = merged;
+            lastSyncedState['stickers'] = cloneJson(merged);
+            writeLocalState('rp_stickers', stickersList);
+            if (typeof renderPosts === 'function') renderPosts();
+            if (typeof renderChats === 'function') renderChats();
         }
         return;
     }
