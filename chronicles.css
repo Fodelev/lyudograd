@@ -1,0 +1,143 @@
+/* =========================================================
+   ЛЮДОГРАД · ХРОНИКИ ГОРОДА (ЧИТАЛЬНЫЙ ЗАЛ И КАРТОЧКИ)
+   ========================================================= */
+
+.chronicles-modal-box {
+    max-width: 900px !important;
+    width: 94vw !important;
+    max-height: 88vh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 14px !important;
+    padding: 20px !important;
+}
+
+.chronicles-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.chronicles-search-input {
+    min-width: 210px;
+    max-width: 280px;
+    padding: 7px 12px !important;
+    font-size: 13px !important;
+}
+
+.chronicles-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.chronicle-card {
+    background: var(--panel-2);
+    border: 1px solid var(--border-2);
+    border-radius: 13px;
+    padding: 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: relative;
+    transition: transform .15s, border-color .15s;
+}
+
+.chronicle-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+}
+
+.chronicle-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.chronicle-card-title {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--text);
+    line-height: 1.3;
+}
+
+.chronicle-era-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(91, 124, 250, 0.14);
+    border: 1px solid rgba(91, 124, 250, 0.35);
+    color: #93c5fd;
+    white-space: nowrap;
+}
+
+.chronicle-subtitle {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gold);
+}
+
+.chronicle-body {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--dim);
+    white-space: pre-wrap;
+}
+
+.chronicle-card-footer {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--mute);
+}
+
+/* Специальное оформление для ленты «Значимые события» */
+.chronicles-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    padding-left: 16px;
+    border-left: 2px solid var(--accent);
+}
+
+.chronicles-timeline .chronicle-card::before {
+    content: '';
+    position: absolute;
+    left: -23px;
+    top: 18px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+}
+
+/* Специальное оформление для «Уложение и лор» */
+.chronicle-law-num {
+    font-family: Georgia, serif;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--gold);
+    margin-right: 6px;
+}
+
+.chronicle-editor-box {
+    background: var(--panel-2);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}

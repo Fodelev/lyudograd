@@ -1,0 +1,293 @@
+/* =========================================================
+   ЛЮДОГРАД · ТЕМЫ ОФОРМЛЕНИЯ (ДЕНЬ / ИДЕЙНАЯ ГАЗЕТА / ТЕРМИНАЛ)
+   ========================================================= */
+
+/* 1. МЯГКАЯ ДНЕВНАЯ ТЕМА */
+body.theme-light {
+    --bg: #d4dce6;
+    --bg-2: #c6d0dd;
+    --panel: #e3e9f1;
+    --panel-2: #d9e1eb;
+    --panel-3: #cbd5e1;
+    --border: #b4c0cf;
+    --border-2: #94a3b8;
+    --text: #1e293b;
+    --dim: #334155;
+    --mute: #526277;
+    --accent: #365edc;
+    --gold: #a16207;
+    background: #d4dce6 !important;
+    color: #1e293b !important;
+}
+
+body.theme-light .sidebar {
+    background: #dce3ec !important;
+    border-right: 1px solid #b4c0cf !important;
+}
+
+/* Убираем лишний прямоугольник вокруг шапки «Общая площадь» */
+body.theme-light .header-card,
+body.theme-newspaper .header-card,
+body.theme-terminal .header-card {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+
+body.theme-light .post-card,
+body.theme-light .online-widget-card,
+body.theme-light .faction-card,
+body.theme-light .passport-card,
+body.theme-light .modal-box,
+body.theme-light .daily-quest-item {
+    background: #e3e9f1 !important;
+    border-color: #b4c0cf !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+}
+
+body.theme-light .header-card h2,
+body.theme-light .post-text,
+body.theme-light .daily-quest-name,
+body.theme-light .online-widget-title {
+    color: #0f172a !important;
+}
+
+body.theme-light .sug-filter-btn {
+    background: #d9e1eb !important;
+    color: #334155 !important;
+    border-color: #b4c0cf !important;
+}
+
+body.theme-light .sug-filter-btn.active {
+    background: #365edc !important;
+    color: #f8fafc !important;
+    border-color: #365edc !important;
+}
+
+body.theme-light .tab-btn.active {
+    background: #cbd6e6 !important;
+    color: #1d4ed8 !important;
+}
+
+body.theme-light input,
+body.theme-light textarea,
+body.theme-light select {
+    background: #eaeff5 !important;
+    color: #0f172a !important;
+    border-color: #b4c0cf !important;
+}
+
+/* 2. ИДЕЙНАЯ ПЕЧАТНАЯ ГАЗЕТА («ВЕДОМОСТИ ЛЮДОГРАДА») */
+body.theme-newspaper {
+    --bg: #cdc4b2;
+    --bg-2: #c1b7a3;
+    --panel: #dad2c1;
+    --panel-2: #d1c8b6;
+    --panel-3: #c4bba7;
+    --border: #9e937d;
+    --border-2: #7d725d;
+    --text: #211d17;
+    --dim: #3d362b;
+    --mute: #5c5243;
+    --accent: #7f271e;
+    --gold: #784812;
+    background-color: #cdc4b2 !important;
+    background-image: radial-gradient(rgba(61, 54, 43, 0.06) 1px, transparent 0) !important;
+    background-size: 18px 18px !important;
+    color: #211d17 !important;
+    font-family: Georgia, 'Times New Roman', serif !important;
+}
+
+body.theme-newspaper .sidebar {
+    background: #d4cbb9 !important;
+    border-right: 2px solid #8f846e !important;
+}
+
+/* Газетная передовица с двойной типографской линейкой */
+body.theme-newspaper .header-card {
+    border-bottom: 3px double #6e634f !important;
+    border-radius: 0 !important;
+    padding-bottom: 12px !important;
+    margin-bottom: 14px !important;
+}
+
+body.theme-newspaper .header-card h2 {
+    font-family: Georgia, 'Times New Roman', serif !important;
+    font-size: 24px !important;
+    letter-spacing: 0.5px !important;
+    text-transform: uppercase !important;
+    color: #1c1812 !important;
+}
+
+/* Сохраняем стильную бордовую кнопку публикации */
+body.theme-newspaper .header-card .publish-btn,
+body.theme-newspaper .publish-btn {
+    background: #7f271e !important;
+    border: 1px solid #591913 !important;
+    color: #f5efe4 !important;
+    border-radius: 4px !important;
+    font-family: Georgia, 'Times New Roman', serif !important;
+    letter-spacing: 0.4px !important;
+}
+
+/* Газетные вырезки и колонки без лишних скруглений */
+body.theme-newspaper .post-card,
+body.theme-newspaper .online-widget-card,
+body.theme-newspaper .faction-card,
+body.theme-newspaper .passport-card,
+body.theme-newspaper .modal-box,
+body.theme-newspaper .daily-quest-item {
+    background: #dad2c1 !important;
+    border: 1px solid #8f846e !important;
+    border-top: 3px solid #6e634f !important;
+    border-radius: 4px !important;
+    box-shadow: 0 2px 6px rgba(33, 29, 23, 0.08) !important;
+}
+
+body.theme-newspaper .post-header {
+    border-bottom: 1px dashed #9e937d !important;
+    padding-bottom: 8px !important;
+    margin-bottom: 10px !important;
+}
+
+body.theme-newspaper .post-text,
+body.theme-newspaper .daily-quest-name,
+body.theme-newspaper .online-widget-title {
+    color: #1c1812 !important;
+}
+
+body.theme-newspaper .online-widget-title {
+    text-transform: uppercase !important;
+    letter-spacing: 0.6px !important;
+    font-size: 12.5px !important;
+}
+
+body.theme-newspaper .sug-filter-btn {
+    background: #d1c8b6 !important;
+    color: #363026 !important;
+    border: 1px solid #8f846e !important;
+    border-radius: 3px !important;
+    font-family: Georgia, 'Times New Roman', serif !important;
+}
+
+body.theme-newspaper .sug-filter-btn.active {
+    background: #7f271e !important;
+    color: #f5efe4 !important;
+    border-color: #591913 !important;
+}
+
+body.theme-newspaper .tab-btn {
+    border-radius: 4px !important;
+}
+
+body.theme-newspaper .tab-btn.active {
+    background: #c4bba7 !important;
+    color: #6e1f17 !important;
+    border-left: 3px solid #7f271e !important;
+}
+
+body.theme-newspaper input,
+body.theme-newspaper textarea,
+body.theme-newspaper select {
+    background: #e4ddd0 !important;
+    color: #211d17 !important;
+    border: 1px solid #8f846e !important;
+    border-radius: 4px !important;
+}
+/* Гарантированный контраст логотипа вверху сайдбара и закреплённого поста над вкладками */
+body.theme-light .sidebar > div:first-child,
+body.theme-light .sidebar > div:first-child * {
+    background: none !important;
+    -webkit-background-clip: initial !important;
+    background-clip: initial !important;
+    color: #0f172a !important;
+    -webkit-text-fill-color: #0f172a !important;
+}
+
+body.theme-newspaper .sidebar > div:first-child,
+body.theme-newspaper .sidebar > div:first-child * {
+    background: none !important;
+    -webkit-background-clip: initial !important;
+    background-clip: initial !important;
+    color: #1c1812 !important;
+    -webkit-text-fill-color: #1c1812 !important;
+}
+
+body.theme-light .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer),
+body.theme-light .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer) * {
+    color: #0f172a !important;
+}
+
+body.theme-light .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer) {
+    background: #d5dfec !important;
+    border-color: #94a3b8 !important;
+}
+
+body.theme-newspaper .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer),
+body.theme-newspaper .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer) * {
+    color: #1c1812 !important;
+}
+
+body.theme-newspaper .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer) {
+    background: #cfc4ae !important;
+    border-color: #8f846e !important;
+}
+body.theme-light #welcomeBanner,
+body.theme-light .welcome-banner,
+body.theme-light #welcomeBanner * {
+    background: #d5dfec !important;
+    border-color: #365edc !important;
+    color: #0f172a !important;
+}
+
+body.theme-newspaper #welcomeBanner,
+body.theme-newspaper .welcome-banner,
+body.theme-newspaper #welcomeBanner * {
+    background: #cfc4ae !important;
+    border-color: #7f271e !important;
+    color: #1c1812 !important;
+}
+
+/* 3. РЕЖИМ АРХИТЕКТОРА (ЗЕЛЁНЫЙ ТЕРМИНАЛ) */
+body.theme-terminal {
+    --bg: #030804;
+    --bg-2: #071209;
+    --panel: #061008;
+    --panel-2: #0a1a0d;
+    --panel-3: #0f2614;
+    --border: #14421e;
+    --border-2: #1f6b30;
+    --text: #b7f7c4;
+    --dim: #74d989;
+    --mute: #3e8f4f;
+    --accent: #22c55e;
+    --gold: #86efac;
+    background: #030804 !important;
+    color: #b7f7c4 !important;
+    font-family: 'Consolas', 'Courier New', monospace !important;
+}
+
+body.theme-terminal .post-card,
+body.theme-terminal .online-widget-card,
+body.theme-terminal .faction-card,
+body.theme-terminal .passport-card,
+body.theme-terminal .modal-box {
+    background: #061008 !important;
+    border-color: #1f6b30 !important;
+    box-shadow: 0 0 18px rgba(34, 197, 94, 0.12) !important;
+}
+
+body.theme-terminal .header-card h2,
+body.theme-terminal .post-text,
+body.theme-terminal .daily-quest-name {
+    color: #4ade80 !important;
+}
+
+.theme-switcher-btn {
+    margin-top: 8px !important;
+    border: 1px solid var(--border-2) !important;
+    background: var(--panel-2) !important;
+    justify-content: center !important;
+}

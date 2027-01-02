@@ -77,6 +77,7 @@ function getMyDailyQuestData() {
 
     return { userKey: userKey, data: data };
 }
+
 function saveMyDailyQuestData(wrap) {
     if (wrap && wrap.userKey && wrap.userKey !== 'guest') {
         allDailyQuestsState[wrap.userKey] = wrap.data;
@@ -87,13 +88,9 @@ function saveMyDailyQuestData(wrap) {
             usersRegistry[wrap.userKey].dailyQuests = wrap.data;
             usersRegistry[wrap.userKey].questBonusOv = wrap.data.bonusOv;
             localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
-            if (typeof pushStateToCloud === 'function') {
-                pushStateToCloud('users_registry', usersRegistry);
-            }
+            if (typeof pushStateToCloud === 'function') pushStateToCloud('users_registry', usersRegistry);
         }
-        if (typeof pushStateToCloud === 'function') {
-            pushStateToCloud('quests', allDailyQuestsState);
-        }
+        if (typeof pushStateToCloud === 'function') pushStateToCloud('quests', allDailyQuestsState);
     }
     renderDailyQuestsWidget();
 }
@@ -148,7 +145,6 @@ function claimDailyQuestReward(questId) {
 
     toast('🎁 Награда получена: +' + qDef.rewardOv + ' ОВ и +' + qDef.rewardGroshi + ' 🪙!', 'success');
 }
-
 if (typeof calculateUserInfluence === 'function') {
     const origCalcInfluenceQuests = calculateUserInfluence;
     calculateUserInfluence = function (userName) {
@@ -172,6 +168,7 @@ if (typeof calculateUserInfluence === 'function') {
         return res;
     };
 }
+
 document.addEventListener('click', function (e) {
     if (isGuestUser()) return;
     const target = e.target;
@@ -307,3 +304,82 @@ function renderDailyQuestsWidget() {
 renderDailyQuestsWidget();
 setTimeout(renderDailyQuestsWidget, 1000);
 setInterval(renderDailyQuestsWidget, 4000);
+
+// --- ПЕРЕКЛЮЧАТЕЛЬ ТЕМ ОФОРМЛЕНИЯ ---
+const CITY_THEMES_LIST = [
+    { id: 'dark',      className: '',                label: '🌌 Ночь' },
+    { id: 'light',     className: 'theme-light',     label: '☀️ День' },
+    { id: 'newspaper', className: 'theme-newspaper', label: '📰 Газета' },
+    { id: 'terminal',  className: 'theme-terminal',  label: '📟 Терминал' }
+];
+
+function isUpravaOrAdminUser() {
+    if (isGuestUser() || !currentUser || !currentUser.name) return false;
+    if (typeof isDev === 'function' && isDev()) return true;
+    const role = String(currentUser.role || (usersRegistry[currentUser.name] && usersRegistry[currentUser.name].role) || '').toLowerCase();
+    if (role.includes('админ') || role.includes('admin') || role.includes('управ') || role.includes('разраб')) return true;
+    if (Array.isArray(factions)) {
+        const uprava = factions.find(function (f) { return f && (f.name === 'Управа Людограда' || f.title === 'Управа Людограда'); });
+        if (uprava && (uprava.leader === currentUser.name || (Array.isArray(uprava.members) && uprava.members.includes(currentUser.name)))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function hasPurchasedNewspaperTheme() {
+    if (isGuestUser() || !currentUser || !currentUser.name) return false;
+    return Boolean(typeof shopState !== 'undefined' && shopState.newspaperThemes && shopState.newspaperThemes[currentUser.name]);
+}
+
+function getAvailableCityThemes() {
+    return CITY_THEMES_LIST.filter(function (t) {
+        if (t.id === 'newspaper') return hasPurchasedNewspaperTheme();
+        if (t.id === 'terminal') return isUpravaOrAdminUser();
+        return true;
+    });
+}
+
+function applyCityTheme(themeId) {
+    const allowed = getAvailableCityThemes();
+    const found = allowed.find(function (t) { return t.id === themeId; }) || allowed[0];
+    document.body.classList.remove('theme-light', 'theme-newspaper', 'theme-terminal');
+    if (found.className) document.body.classList.add(found.className);
+    localStorage.setItem('rp_city_theme', found.id);
+    const btn = document.getElementById('cityThemeToggleBtn');
+    if (btn) btn.textContent = found.label;
+}
+
+function cycleCityTheme() {
+    const allowed = getAvailableCityThemes();
+    const curId = localStorage.getItem('rp_city_theme') || 'dark';
+    const idx = allowed.findIndex(function (t) { return t.id === curId; });
+    const next = allowed[(idx + 1) % allowed.length];
+    applyCityTheme(next.id);
+    toast('Тема оформления: ' + next.label, 'info');
+}
+
+(function initCityThemeSwitcher() {
+    const saved = localStorage.getItem('rp_city_theme') || 'dark';
+    applyCityTheme(saved);
+
+    const sidebar = document.querySelector('.sidebar');
+    if (!sidebar || document.getElementById('cityThemeToggleBtn')) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'cityThemeToggleBtn';
+    btn.className = 'tab-btn theme-switcher-btn';
+    btn.title = 'Сменить тему оформления (Газета покупается в Лавке, Терминал доступен Управе)';
+    btn.onclick = cycleCityTheme;
+
+    const allowed = getAvailableCityThemes();
+    const found = allowed.find(function (t) { return t.id === saved; }) || allowed[0];
+    btn.textContent = found.label;
+
+    sidebar.appendChild(btn);
+})();
+
+setTimeout(function () {
+    applyCityTheme(localStorage.getItem('rp_city_theme') || 'dark');
+}, 1200);

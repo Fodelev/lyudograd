@@ -1,364 +1,211 @@
 /* =========================================================
-   ЛЮДОГРАД · ГОРОДСКАЯ ЛАВКА (МАГАЗИН ЗА ГРОШИ)
+   ЛЮДОГРАД · ГОРОДСКАЯ ЛАВКА (ТИТУЛЫ, РАМКИ, ЗАКРЕПЫ, ТЕМЫ)
    ========================================================= */
 
-const SHOP_PRICES = {
-    title: 400,
-    frame: 180,
-    pin: 250
+let shopState = safeParse(localStorage.getItem('rp_shop')) || {
+    titles: {},
+    frames: {},
+    pinnedPost: null,
+    newspaperThemes: {}
 };
 
-let shopState = safeParse(localStorage.getItem('rp_shop')) || {
-    titles: {},      // userName -> { text, color }
-    frames: {},      // userName -> color
-    pinnedPost: null // { postId, author, expiresAt }
-};
-if (!shopState || typeof shopState !== 'object') shopState = { titles: {}, frames: {}, pinnedPost: null };
 if (!shopState.titles || typeof shopState.titles !== 'object') shopState.titles = {};
 if (!shopState.frames || typeof shopState.frames !== 'object') shopState.frames = {};
+if (!shopState.newspaperThemes || typeof shopState.newspaperThemes !== 'object') shopState.newspaperThemes = {};
+
+const SHOP_TITLE_PRICE = 400;
+const SHOP_FRAME_PRICE = 250;
+const SHOP_PIN_PRICE = 150;
+const SHOP_NEWSPAPER_PRICE = 250;
 
 function saveShopState() {
     localStorage.setItem('rp_shop', JSON.stringify(shopState));
-    if (typeof pushStateToCloud === 'function') pushStateToCloud('shop', shopState);
-    if (typeof renderPosts === 'function') renderPosts();
-    if (typeof renderChats === 'function') renderChats();
-    if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
-    const pp = document.getElementById('profile');
-    if (pp && pp.classList.contains('active') && typeof renderProfile === 'function') renderProfile();
-    const sp = document.getElementById('shop');
-    if (sp && sp.classList.contains('active')) renderShopPage();
+    if (typeof pushStateToCloud === 'function') {
+        pushStateToCloud('shop', shopState);
+    }
 }
 
-function getActivePinnedPost() {
+function getUserTitleTagHTML(userName) {
+    if (!userName || !shopState.titles || !shopState.titles[userName]) return '';
+    const t = shopState.titles[userName];
+    if (!t || !t.text) return '';
+    const color = /^#[0-9a-fA-F]{3,8}$/.test(t.color || '') ? t.color : '#38bdf8';
+    return ' <span class="shop-custom-title" style="color:' + esc(color) + ';border-color:' + esc(color) + '66;background:' + esc(color) + '18;">' + esc(t.text) + '</span>';
+}
+
+function getUserAvatarFrameClass(userName) {
+    if (!userName || !shopState.frames || !shopState.frames[userName]) return '';
+    const rec = shopState.frames[userName];
+    const fId = typeof rec === 'string' ? rec : (rec.active || '');
+    return fId ? (' avatar-frame-' + fId) : '';
+}
+
+function getActivePinnedPostId() {
     if (!shopState.pinnedPost || !shopState.pinnedPost.postId) return null;
-    if (Date.now() >= Number(shopState.pinnedPost.expiresAt || 0)) {
-        shopState.pinnedPost = null;
-        localStorage.setItem('rp_shop', JSON.stringify(shopState));
+    if (shopState.pinnedPost.expiresAt && Date.now() > Number(shopState.pinnedPost.expiresAt)) {
         return null;
     }
-    const exists = Array.isArray(posts) && posts.some(function (p) { return p && p.id === shopState.pinnedPost.postId; });
-    if (!exists) return null;
-    return shopState.pinnedPost;
+    return Number(shopState.pinnedPost.postId);
 }
 
 function buyCustomTitle() {
-    if (!requireAuthForAction('🔐 Войдите, чтобы покупать товары в лавке.')) return;
-    const textInp = document.getElementById('shopTitleTextInput');
-    const colorInp = document.getElementById('shopTitleColorInput');
-    if (!textInp || !colorInp) return;
+    if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы покупать титулы.')) return;
+    const inp = document.querySelector('#shop input[type="text"]');
+    const colInp = document.querySelector('#shop input[type="color"]');
+    const text = inp ? inp.value.trim() : '';
+    const color = colInp ? colInp.value : '#38bdf8';
 
-    const text = textInp.value.trim();
-    const color = colorInp.value;
-    if (!text) { toast('Введи текст своего титула!', 'error'); return; }
-    if (text.length > 22) { toast('Максимум 22 символа для титула.', 'error'); return; }
-    if (!/^#[0-9a-fA-F]{6}$/.test(color)) { toast('Некорректный цвет.', 'error'); return; }
+    if (!text) { toast('Введите текст титула!', 'error'); return; }
+    if (text.length > 22) { toast('Максимум 22 символа.', 'error'); return; }
 
-    const bal = getUserBalance(currentUser.name);
-    if (bal < SHOP_PRICES.title) {
-        toast('Не хватает грошей! Нужно ' + SHOP_PRICES.title + ' 🪙 (у вас ' + bal + ' 🪙).', 'error');
+    if (!spendGroshi(currentUser.name, SHOP_TITLE_PRICE, 'Покупка титула «' + text + '»')) {
+        toast('Недостаточно грошей! Нужно ' + SHOP_TITLE_PRICE + ' 🪙.', 'error');
         return;
     }
-    if (!confirm('Купить кастомный титул «' + text + '» за ' + SHOP_PRICES.title + ' 🪙?')) return;
-
-    economyState.balances[currentUser.name] = bal - SHOP_PRICES.title;
-    recordEconomyTx(currentUser.name, 'Городская Лавка', SHOP_PRICES.title, 'Покупка титула «' + text + '»');
-    saveEconomyState();
 
     shopState.titles[currentUser.name] = { text: text, color: color };
-    textInp.value = '';
     saveShopState();
-    toast('🏷️ Титул «' + text + '» успешно установлен!', 'success');
+    if (inp) inp.value = '';
+    refreshShopWidgets();
+    if (typeof renderPosts === 'function') renderPosts();
+    toast('🏷️ Титул «' + text + '» установлен в ваш паспорт!', 'success');
 }
 
-function devRemoveUserTitle(targetName) {
-    if (!isDev()) return;
-    if (!shopState.titles[targetName]) return;
-    if (!confirm('Удалить титул жителя «' + targetName + '» БЕЗ возврата грошей?')) return;
-
-    const removedText = shopState.titles[targetName].text;
-    delete shopState.titles[targetName];
-    saveShopState();
-
-    if (typeof addAdminLog === 'function') {
-        addAdminLog('🚫 Конфискация титула', '#f87171',
-            'Разработчик <strong>' + esc(currentUser.name) + '</strong> удалил титул «' + esc(removedText) + '» у жителя <strong>' + esc(targetName) + '</strong> без возврата средств.');
-    }
-    if (typeof addNotification === 'function') {
-        addNotification(targetName, 'Управа Людограда', 'удалила ваш титул «' + removedText + '» за нарушение правил (без возврата средств)', 'profile');
-    }
-    toast('Титул удалён без возврата средств.', 'warn');
-}
-function removeMyCustomTitle() {
-    if (!requireAuthForAction('🔐 Войдите в аккаунт.')) return;
-    if (!shopState.titles[currentUser.name]) return;
-    if (!confirm('Снять и удалить свой титул? Потраченные гроши не возвращаются!')) return;
-
-    delete shopState.titles[currentUser.name];
-    saveShopState();
-    toast('Титул удалён.', 'info');
-}
-
-function removeMyAvatarFrame() {
-    if (!requireAuthForAction('🔐 Войдите в аккаунт.')) return;
-    if (!shopState.frames[currentUser.name]) return;
-    if (!confirm('Снять и удалить неоновую рамку аватара? Потраченные гроши не возвращаются!')) return;
-
-    delete shopState.frames[currentUser.name];
-    saveShopState();
-    toast('Неоновая рамка удалена.', 'info');
-}
 function buyAvatarFrame() {
-    if (!requireAuthForAction('🔐 Войдите, чтобы покупать товары в лавке.')) return;
-    const colorInp = document.getElementById('shopFrameColorInput');
-    if (!colorInp) return;
+    if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы покупать рамки.')) return;
+    const selects = document.querySelectorAll('#shop select');
+    const sel = selects[0];
+    const frameId = sel ? sel.value : 'gold';
+    if (!frameId) { toast('Выберите цвет рамки!', 'error'); return; }
 
-    const color = colorInp.value;
-    if (!/^#[0-9a-fA-F]{6}$/.test(color)) { toast('Некорректный цвет.', 'error'); return; }
-
-    const bal = getUserBalance(currentUser.name);
-    if (bal < SHOP_PRICES.frame) {
-        toast('Не хватает грошей! Нужно ' + SHOP_PRICES.frame + ' 🪙 (у вас ' + bal + ' 🪙).', 'error');
+    if (!spendGroshi(currentUser.name, SHOP_FRAME_PRICE, 'Покупка рамки аватара')) {
+        toast('Недостаточно грошей! Нужно ' + SHOP_FRAME_PRICE + ' 🪙.', 'error');
         return;
     }
-    if (!confirm('Купить неоновую рамку вокруг аватара за ' + SHOP_PRICES.frame + ' 🪙?')) return;
 
-    economyState.balances[currentUser.name] = bal - SHOP_PRICES.frame;
-    recordEconomyTx(currentUser.name, 'Городская Лавка', SHOP_PRICES.frame, 'Покупка неоновой рамки аватара');
-    saveEconomyState();
-
-    shopState.frames[currentUser.name] = color;
+    shopState.frames[currentUser.name] = { owned: [frameId], active: frameId };
     saveShopState();
-    toast('💫 Неоновая рамка установлена!', 'success');
+    refreshShopWidgets();
+    if (typeof renderPosts === 'function') renderPosts();
+    toast('🖼️ Рамка аватара куплена и надета!', 'success');
 }
 
-function buyPinPost24h() {
-    if (!requireAuthForAction('🔐 Войдите, чтобы закреплять посты.')) return;
+function buyOrEquipAvatarFrame(frameId) {
+    if (frameId) {
+        const selects = document.querySelectorAll('#shop select');
+        if (selects[0]) selects[0].value = frameId;
+    }
+    buyAvatarFrame();
+}
+function buyPinnedPostSlot() {
+    if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы закреплять посты.')) return;
+    const selects = document.querySelectorAll('#shop select');
+    const sel = selects.length > 1 ? selects[selects.length - 1] : selects[0];
+    const postId = sel ? Number(sel.value) : 0;
+    if (!postId) { toast('Выберите свой пост из списка!', 'error'); return; }
 
-    const activePin = getActivePinnedPost();
-    if (activePin) {
-        toast('⏳ Место закрепа сейчас занято постом от ' + activePin.author + '. Подождите окончания срока.', 'warn');
+    if (!spendGroshi(currentUser.name, SHOP_PIN_PRICE, 'Закрепление поста на 24 часа')) {
+        toast('Недостаточно грошей! Нужно ' + SHOP_PIN_PRICE + ' 🪙.', 'error');
         return;
     }
-
-    const select = document.getElementById('shopPinPostSelect');
-    if (!select || !select.value) {
-        toast('Выбери свой пост из списка!', 'error');
-        return;
-    }
-
-    const postId = Number(select.value);
-    const targetPost = Array.isArray(posts) ? posts.find(function (p) { return p && p.id === postId && p.author === currentUser.name; }) : null;
-    if (!targetPost) {
-        toast('Пост не найден или принадлежит не вам.', 'error');
-        return;
-    }
-
-    const bal = getUserBalance(currentUser.name);
-    if (bal < SHOP_PRICES.pin) {
-        toast('Не хватает грошей! Нужно ' + SHOP_PRICES.pin + ' 🪙 (у вас ' + bal + ' 🪙).', 'error');
-        return;
-    }
-    if (!confirm('Закрепить выбранный пост на вершине Площади на 24 часа за ' + SHOP_PRICES.pin + ' 🪙?')) return;
-
-    economyState.balances[currentUser.name] = bal - SHOP_PRICES.pin;
-    recordEconomyTx(currentUser.name, 'Городская Лавка', SHOP_PRICES.pin, 'Закреп поста на 24 часа');
-    saveEconomyState();
 
     shopState.pinnedPost = {
-        postId: targetPost.id,
+        postId: postId,
         author: currentUser.name,
-        expiresAt: Date.now() + (24 * 60 * 60 * 1000)
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000
     };
     saveShopState();
-    toast('📌 Пост закреплён на вершине Площади на 24 часа!', 'success');
+    refreshShopWidgets();
+    if (typeof renderPosts === 'function') renderPosts();
+    toast('📌 Пост закреплён вверху Общей площади на 24 часа!', 'success');
 }
 
-function devUnpinShopPost() {
-    if (!isDev() || !shopState.pinnedPost) return;
-    if (!confirm('Принудительно снять платный закреп с Площади?')) return;
-    shopState.pinnedPost = null;
+function buyNewspaperTheme() {
+    if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы покупать товары в Лавке.')) return;
+    const me = currentUser.name;
+    if (shopState.newspaperThemes[me]) {
+        if (typeof applyCityTheme === 'function') applyCityTheme('newspaper');
+        toast('Тема «Ведомости Людограда» уже куплена и включена!', 'info');
+        return;
+    }
+    if (!spendGroshi(me, SHOP_NEWSPAPER_PRICE, 'Покупка темы «Ведомости Людограда»')) {
+        toast('Недостаточно грошей! Нужно ' + SHOP_NEWSPAPER_PRICE + ' 🪙.', 'error');
+        return;
+    }
+    shopState.newspaperThemes[me] = true;
     saveShopState();
-    toast('Закреп снят Разработчиком.', 'info');
+    if (typeof applyCityTheme === 'function') applyCityTheme('newspaper');
+    injectNewspaperShopCard();
+    toast('📰 Тема «Ведомости Людограда» куплена и активирована!', 'success');
 }
-function renderShopPage() {
-    const balEl = document.getElementById('shopMyBalanceBadge');
-    const pinStatusBox = document.getElementById('shopPinSlotStatus');
-    const pinSelect = document.getElementById('shopPinPostSelect');
-    const pinBtn = document.getElementById('shopBuyPinBtn');
-    const myItemsBox = document.getElementById('shopMyActiveItems');
-    if (!balEl) return;
 
-    const isGuest = isGuestUser();
-    balEl.textContent = isGuest ? '0 🪙 (Войдите)' : formatGroshi(getUserBalance(currentUser.name));
+function injectNewspaperShopCard() {
+    const grid = document.querySelector('#shop .shop-grid');
+    if (!grid) return;
 
-    // Текущие купленные атрибуты игрока
-    if (myItemsBox) {
-        if (isGuest) {
-            myItemsBox.innerHTML = '<div class="muted-text">Войдите в паспорт, чтобы совершать покупки.</div>';
-        } else {
-            const myTitle = shopState.titles[currentUser.name];
-            const myFrame = shopState.frames[currentUser.name];
-            let itemsHTML = '';
-            if (myTitle) {
-                itemsHTML += '<span class="shop-custom-title" style="color:' + esc(myTitle.color) + ';border-color:' + esc(myTitle.color) + ';background:' + esc(myTitle.color) + '1a;display:inline-flex;align-items:center;gap:6px;">' +
-                    esc(myTitle.text) +
-                    '<button type="button" onclick="removeMyCustomTitle()" title="Снять титул (без возврата грошей)" style="background:none;border:none;color:inherit;cursor:pointer;font-size:11px;padding:0;line-height:1;opacity:0.8;">✕</button>' +
-                '</span>';
-            }
-            if (myFrame) {
-                itemsHTML += '<span class="faction-badge" style="color:' + esc(myFrame) + ';border-color:' + esc(myFrame) + ';display:inline-flex;align-items:center;gap:6px;">' +
-                    '💫 Рамка аватара активна' +
-                    '<button type="button" onclick="removeMyAvatarFrame()" title="Снять рамку (без возврата грошей)" style="background:none;border:none;color:inherit;cursor:pointer;font-size:11px;padding:0;line-height:1;opacity:0.8;">✕</button>' +
-                '</span>';
-            }
-            myItemsBox.innerHTML = itemsHTML || '<div class="muted-text">У вас пока нет активных покупок из лавки.</div>';
+    const old = document.getElementById('shopNewspaperLotCard');
+    if (old) old.remove();
 
+    const me = (!isGuestUser() && currentUser) ? currentUser.name : '';
+    const hasPaper = Boolean(me && shopState.newspaperThemes && shopState.newspaperThemes[me]);
+
+    const card = document.createElement('div');
+    card.id = 'shopNewspaperLotCard';
+    card.className = 'shop-item-card';
+    card.innerHTML =
+        '<div class="shop-item-top">' +
+            '<span style="font-size:22px;">📰</span>' +
+            '<span class="faction-badge" style="color:var(--gold);border-color:rgba(251,191,36,.4);">' + (hasPaper ? '✓ Куплено' : (SHOP_NEWSPAPER_PRICE + ' 🪙')) + '</span>' +
+        '</div>' +
+        '<h3 class="shop-item-title">Тема «Ведомости Людограда»</h3>' +
+        '<p class="shop-item-desc">Эксклюзивное печатное оформление всего города в стиле старой архивной газеты. Остаётся навсегда.</p>' +
+        '<button type="button" class="' + (hasPaper ? 'unban-btn' : 'publish-btn') + '" style="width:100%;margin-top:auto;" onclick="buyNewspaperTheme()">' +
+            (hasPaper ? '✓ Куплено · Включить' : ('Купить за ' + SHOP_NEWSPAPER_PRICE + ' 🪙')) +
+        '</button>';
+
+    grid.appendChild(card);
+}
+
+function refreshShopWidgets() {
+    const me = (!isGuestUser() && currentUser) ? currentUser.name : '';
+    const activeBar = document.querySelector('#shop .shop-active-bar');
+    if (activeBar && me) {
+        const bal = typeof getUserBalance === 'function' ? getUserBalance(me) : 0;
+        const tObj = shopState.titles[me];
+        activeBar.innerHTML =
+            '<span>Ваш кошелёк: <strong style="color:var(--gold);">' + bal + ' 🪙</strong></span>' +
+            (tObj && tObj.text ? '<span>Титул: <strong>' + esc(tObj.text) + '</strong></span>' : '');
+    }
+
+    const myPosts = Array.isArray(posts)
+        ? posts.filter(function (p) { return p && p.author === me && !p.isAnon; }).slice(0, 25)
+        : [];
+    const optionsHTML = myPosts.length === 0
+        ? '<option value="">Нет доступных постов</option>'
+        : myPosts.map(function (p) {return '<option value="' + p.id + '">' + esc(String(p.text || 'Пост без текста').slice(0, 48)) + '</option>';
+
+            return '<option value="' + p.id + '">#' + p.id + ' — ' + esc(String(p.text || 'Пост без текста').slice(0, 42)) + '</option>';
+        }).join('');
+
+    const pinSelById = document.getElementById('shopPinPostSelect') || document.getElementById('pinPostSelect');
+    if (pinSelById) {
+        pinSelById.innerHTML = optionsHTML;
+    } else {
+        const selects = document.querySelectorAll('#shop select');
+        if (selects.length > 0) {
+            selects[selects.length - 1].innerHTML = optionsHTML;
         }
     }
 
-    // Статус слота закрепа на 24 часа
-    const activePin = getActivePinnedPost();
-    if (pinStatusBox && pinSelect && pinBtn) {
-        if (activePin) {
-            const leftMs = Math.max(0, activePin.expiresAt - Date.now());
-            const hrs = Math.floor(leftMs / 3600000);
-            const mins = Math.floor((leftMs % 3600000) / 60000);
-            pinStatusBox.innerHTML = '🔒 <strong>Слот занят:</strong> пост от ' + renderNickHTML(activePin.author) + ' (освободится через ' + hrs + ' ч. ' + mins + ' мин.)';
-            pinSelect.style.display = 'none';
-            pinBtn.disabled = true;
-            pinBtn.textContent = 'Слот занят на 24ч';
-        } else {
-            pinStatusBox.innerHTML = '🟢 <strong>Слот свободен!</strong> Ваш пост будет висеть первым на Площади ровно 24 часа.';
-            pinSelect.style.display = 'block';
-            pinBtn.disabled = isGuest;
-            pinBtn.textContent = 'Купить за ' + SHOP_PRICES.pin + ' 🪙';
-
-            pinSelect.innerHTML = '';
-            const myPosts = (!isGuest && Array.isArray(posts))
-                ? posts.filter(function (p) { return p && p.author === currentUser.name; })
-                : [];
-            if (myPosts.length === 0) {
-                const opt = document.createElement('option');
-                opt.value = '';
-                opt.textContent = 'Сначала опубликуйте хотя бы один пост';
-                pinSelect.appendChild(opt);
-                pinBtn.disabled = true;
-            } else {
-                myPosts.forEach(function (p) {
-                    const opt = document.createElement('option');
-                    opt.value = p.id;
-                    const shortTxt = String(p.text || 'Пост без текста').slice(0, 48);
-                    opt.textContent = shortTxt + (String(p.text || '').length > 48 ? '...' : '');
-                    pinSelect.appendChild(opt);
-                });
-            }
-        }
-    }
+    injectNewspaperShopCard();
 }
 
-// 1. Отображение кастомного титула рядом с ником
-if (typeof renderNickHTML === 'function') {
-    const origRenderNickShop = renderNickHTML;
-    renderNickHTML = function (authorName) {
-        let html = origRenderNickShop(authorName);
-        const titleObj = shopState && shopState.titles && shopState.titles[authorName];
-        if (titleObj && titleObj.text && authorName !== 'Управа Людограда') {
-            const col = /^#[0-9a-fA-F]{3,8}$/.test(titleObj.color || '') ? titleObj.color : '#a9bcff';
-            html += ' <span class="shop-custom-title" style="color:' + col + ';border-color:' + col + ';background:' + col + '1a;">' + esc(titleObj.text) + '</span>';
-        }
-        return html;
+
+refreshShopWidgets();
+if (typeof switchTab === 'function') {
+    const origSwitchTabShopFull = switchTab;
+    switchTab = function (tabId) {
+        origSwitchTabShopFull(tabId);
+        if (tabId === 'shop') refreshShopWidgets();
     };
 }
-
-// 2. Отображение купленной цветной рамки на аватарке
-if (typeof renderAvatarHTML === 'function') {
-    const origRenderAvatarShop = renderAvatarHTML;
-    renderAvatarHTML = function (authorName, isSmall) {
-        let html = origRenderAvatarShop(authorName, isSmall);
-        const frameCol = shopState && shopState.frames && shopState.frames[authorName];
-        if (frameCol && /^#[0-9a-fA-F]{3,8}$/.test(frameCol) && authorName !== 'Управа Людограда') {
-            html = html.replace('class="mini-avatar', 'style="border-color:' + frameCol + ';box-shadow:0 0 0 1.5px ' + frameCol + ', 0 0 10px ' + frameCol + '99;" class="mini-avatar');
-        }
-        return html;
-    };
-}
-
-// 3. Поднятие закреплённого поста на самый верх ленты + подсветка плашкой
-if (typeof renderPosts === 'function') {
-    const origRenderPostsShop = renderPosts;
-    renderPosts = function () {
-        const activePin = getActivePinnedPost();
-        if (activePin && Array.isArray(posts)) {
-            const idx = posts.findIndex(function (p) { return p && p.id === activePin.postId; });
-            if (idx > 0) {
-                const pinnedObj = posts.splice(idx, 1)[0];
-                posts.unshift(pinnedObj);
-            }
-        }
-
-        origRenderPostsShop();
-
-        if (activePin) {
-            const container = document.getElementById('postsContainer');
-            const firstCard = container ? container.querySelector('.post-card') : null;
-            if (firstCard) {
-                firstCard.classList.add('shop-pinned-post-card');
-                const leftMs = Math.max(0, activePin.expiresAt - Date.now());
-                const hrs = Math.floor(leftMs / 3600000);
-                const mins = Math.floor((leftMs % 3600000) / 60000);
-
-                const banner = document.createElement('div');
-                banner.className = 'shop-pin-banner';
-                banner.innerHTML =
-                    '<span>📌 <strong>ЗАКРЕПЛЕНО НА ПЛОЩАДИ</strong> • осталось ' + hrs + ' ч. ' + mins + ' мин.</span>' +
-                    (isDev() ? '<button type="button" class="unpin-btn" style="color:#f87171;font-size:12px;" onclick="devUnpinShopPost()">✕ Снять закреп</button>' : '');
-                firstCard.insertBefore(banner, firstCard.firstChild);
-            }
-        }
-    };
-}
-
-// 4. Рамка в паспорте + кнопка удаления запретного титула в меню Разработчика
-if (typeof renderProfile === 'function') {
-    const origRenderProfileShop = renderProfile;
-    renderProfile = function () {
-        origRenderProfileShop();
-        const targetName = viewingUserName || currentUser.name;
-        const avatarEl = document.getElementById('passportAvatar');
-        const frameCol = shopState && shopState.frames && shopState.frames[targetName];
-        if (avatarEl) {
-            if (frameCol && /^#[0-9a-fA-F]{3,8}$/.test(frameCol)) {
-                avatarEl.style.borderColor = frameCol;
-                avatarEl.style.boxShadow = '0 0 24px ' + frameCol + '99';
-            } else {
-                avatarEl.style.borderColor = '#141823';
-                avatarEl.style.boxShadow = '0 8px 24px rgba(0, 0, 0, .45)';
-            }
-        }
-
-        if (isDev() && targetName !== currentUser.name && shopState.titles && shopState.titles[targetName]) {
-            const dropdown = document.getElementById('godActionsDropdown');
-            if (dropdown && !dropdown.querySelector('.dev-del-title-btn')) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'god-menu-item danger dev-del-title-btn';
-                btn.textContent = '🚫 Удалить титул без возврата';
-                btn.onclick = function () { devRemoveUserTitle(targetName); };
-                dropdown.insertBefore(btn, dropdown.firstChild);
-            }
-        }
-    };
-}
-
-if (typeof openTab === 'function') {
-    const origOpenTabShop = openTab;
-    openTab = function (tabName, clickedButton) {
-        origOpenTabShop(tabName, clickedButton);
-        if (tabName === 'shop') renderShopPage();
-    };
-}
-if (typeof renderPosts === 'function') renderPosts();
-if (typeof renderChats === 'function') renderChats();
-if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
-const activeProfilePage = document.getElementById('profile');
-if (activeProfilePage && activeProfilePage.classList.contains('active') && typeof renderProfile === 'function') renderProfile();
