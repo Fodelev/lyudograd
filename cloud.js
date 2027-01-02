@@ -34,7 +34,8 @@ const CLOUD_STATE_KEYS = {
     rp_news_ticker: 'news_ticker',
     rp_black_market: 'black_market',
     rp_contracts: 'contracts',
-    rp_stickers: 'stickers'
+    rp_stickers: 'stickers',
+    rp_users_registry: 'users_registry'
 };
 
 const ALL_CLOUD_KEYS = Object.values(CLOUD_STATE_KEYS);
@@ -239,13 +240,36 @@ function applyCloudStateRow(key, data, force) {
     }
     if (key === 'stickers' && Array.isArray(data)) {
         if (!force && statePushInFlight['stickers']) return;
-        const merged = mergeCloudArrayWithLocal(data, stickersList, lastSyncedState['stickers']);
-        if (JSON.stringify(stickersList) !== JSON.stringify(merged)) {
-            stickersList = merged;
+        const merged = mergeCloudArrayWithLocal(data, cityStickersPack, lastSyncedState['stickers']);
+        if (JSON.stringify(cityStickersPack) !== JSON.stringify(merged)) {
+            cityStickersPack = merged;
             lastSyncedState['stickers'] = cloneJson(merged);
-            writeLocalState('rp_stickers', stickersList);
-            if (typeof renderPosts === 'function') renderPosts();
-            if (typeof renderChats === 'function') renderChats();
+            writeLocalState('rp_stickers', cityStickersPack);
+            if (typeof renderCityStickersGrid === 'function') renderCityStickersGrid();
+            if (typeof applyStickersToMessagesAndPosts === 'function') applyStickersToMessagesAndPosts();
+        }
+        return;
+    }
+    if (key === 'users_registry' && typeof data === 'object' && !Array.isArray(data)) {
+        if (!force && statePushInFlight['users_registry']) return;
+        if (typeof usersRegistry === 'object') {
+            let changed = false;
+            Object.keys(data).forEach(function (uName) {
+                const incoming = data[uName];
+                if (!incoming || typeof incoming !== 'object') return;
+                const prev = usersRegistry[uName] || {};
+                const bestSeen = (prev.lastSeen && incoming.lastSeen)
+                    ? (new Date(prev.lastSeen) > new Date(incoming.lastSeen) ? prev.lastSeen : incoming.lastSeen)
+                    : (incoming.lastSeen || prev.lastSeen || null);
+                if (prev.lastSeen !== bestSeen || !prev.name) {
+                    usersRegistry[uName] = Object.assign({}, prev, incoming, { lastSeen: bestSeen });
+                    changed = true;
+                }
+            });
+            if (changed) {
+                writeLocalState('rp_users_registry', usersRegistry);
+                if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+            }
         }
         return;
     }
@@ -478,10 +502,17 @@ async function updateMyLastSeenInCloud() {
     if (!sbClient || typeof currentUser === 'undefined' || !currentUser || !currentUser.name || currentUser.name === 'Гость') return;
     const nowIso = new Date().toISOString();
     currentUser.lastSeen = nowIso;
-    if (typeof usersRegistry === 'object' && usersRegistry[currentUser.name]) {
+    if (typeof usersRegistry === 'object') {
+        if (!usersRegistry[currentUser.name]) {
+            usersRegistry[currentUser.name] = { name: currentUser.name, role: currentUser.role || 'user', status: 'active' };
+        }
         usersRegistry[currentUser.name].lastSeen = nowIso;
         writeLocalState('rp_users_registry', usersRegistry);
+        if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
     }
+    try {
+        await sbClient.from('profiles').update({ last_seen: nowIso }).eq('name', currentUser.name);
+    } catch (e) {}
     if (typeof pushStateToCloud === 'function' && typeof usersRegistry === 'object') {
         pushStateToCloud('users_registry', usersRegistry);
     }
