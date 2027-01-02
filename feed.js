@@ -4,6 +4,16 @@
 
 let posts = safeParse(localStorage.getItem('rp_posts')) || [];
 if (!Array.isArray(posts)) posts = [];
+const LAST_TAB_KEY = 'rp_last_tab';
+
+function saveLastTab(tabName, extraUser) {
+    try {
+        localStorage.setItem(LAST_TAB_KEY, JSON.stringify({
+            tab: String(tabName || 'feed'),
+            user: extraUser || null
+        }));
+    } catch (e) {}
+}
 
 let openCommentBoxes = {};
 let openPostReactionId = null;
@@ -30,6 +40,7 @@ function openTab(tabName, clickedButton) {
     page.classList.add('active');
     const btn = clickedButton || document.querySelector('.sidebar .tab-btn[data-tab="' + tabName + '"]');
     if (btn) btn.classList.add('active');
+    saveLastTab(tabName);
 
     if (tabName === 'adminPanel' && typeof renderAdminPanel === 'function') renderAdminPanel();
     if (tabName === 'suggestions' && typeof renderSuggestions === 'function') renderSuggestions();
@@ -1083,3 +1094,31 @@ setInterval(function () {
     const pc = document.getElementById('postCreator');
     if (pc && pc.classList.contains('open')) refreshPostAsFactionSelect();
 }, 800);
+function restoreLastTab() {
+    let saved = null;
+    try {
+        saved = JSON.parse(localStorage.getItem(LAST_TAB_KEY) || 'null');
+    } catch (e) {
+        saved = null;
+    }
+
+    const tabName = (saved && saved.tab) ? String(saved.tab) : 'feed';
+    if (!tabName || tabName === 'feed') return;
+
+    if (tabName === 'profile') {
+        const target = saved.user || (currentUser && currentUser.name);
+        if (target && typeof openUserProfile === 'function') {
+            openUserProfile(target);
+        }
+        return;
+    }
+
+    if (!document.getElementById(tabName)) return;
+
+    if (tabName === 'adminPanel' && typeof hasAdminRole === 'function' && !hasAdminRole()) {
+        saveLastTab('feed');
+        return;
+    }
+
+    if (typeof openTab === 'function') openTab(tabName);
+}

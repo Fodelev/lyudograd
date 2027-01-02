@@ -66,6 +66,12 @@ function pushCityNews(icon, text) {
     renderNewsTicker();
 }
 
+const tickerAnim = {
+    offset: 0,       // на сколько пикселей уже уехала лента
+    lastTs: 0,
+    rafId: null
+};
+
 function injectNewsTickerStyles() {
     if (document.getElementById('cityNewsTickerStyles')) return;
     const st = document.createElement('style');
@@ -73,16 +79,91 @@ function injectNewsTickerStyles() {
     st.textContent =
         '.city-ticker-bar{display:flex;align-items:center;width:100%;max-width:955px;height:36px;background:var(--panel);border:1px solid var(--border-2);border-radius:11px;overflow:hidden;margin-bottom:14px;box-shadow:0 4px 14px rgba(0,0,0,.18);box-sizing:border-box;}' +
         '.city-ticker-badge{background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;font-size:11px;font-weight:900;letter-spacing:.6px;padding:0 12px;height:100%;display:flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0;text-transform:uppercase;}' +
-        '.city-ticker-track{flex:1;overflow:hidden;position:relative;height:100%;display:flex;align-items:center;}' +
-        '.city-ticker-marquee{display:inline-flex;align-items:center;white-space:nowrap;padding-left:100%;animation:cityTickerScroll 34s linear infinite;}' +
-        '.city-ticker-bar:hover .city-ticker-marquee{animation-play-state:paused;}' +
+        '.city-ticker-track{flex:1;overflow:hidden;position:relative;height:100%;}' +
+        '.city-ticker-marquee{position:absolute;left:0;top:0;bottom:0;display:inline-flex;align-items:center;white-space:nowrap;will-change:transform;pointer-events:none;}' +
         '.city-ticker-item{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text);margin-right:36px;}' +
         '.city-ticker-time{color:var(--mute);font-size:11px;font-weight:700;}' +
-        '.city-ticker-sep{color:var(--accent);font-weight:900;margin-left:30px;}' +
-        '@keyframes cityTickerScroll{0%{transform:translateX(0);}100%{transform:translateX(-100%);}}';
+        '.city-ticker-sep{color:var(--accent);font-weight:900;margin-left:30px;}';
     document.head.appendChild(st);
 }
+
+function getNewsTickerElements() {
+    const bar = document.getElementById('cityNewsTickerBar');
+    if (!bar) return null;
+    const track = bar.querySelector('.city-ticker-track');
+    const marquee = bar.querySelector('.city-ticker-marquee');
+    if (!track || !marquee) return null;
+    return { bar: bar, track: track, marquee: marquee };
+}
+
+function isReducedMotionOn() {
+    return typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function newsTickerFrame(ts) {
+    tickerAnim.rafId = null;
+    const els = getNewsTickerElements();
+    if (!els) return;
+
+    if (isReducedMotionOn()) {
+        els.marquee.style.transform = 'none';
+        return;
+    }
+
+    const trackWidth = els.track.clientWidth;
+    const contentWidth = els.marquee.scrollWidth;
+    const cycle = trackWidth + contentWidth;
+
+    if (!tickerAnim.lastTs) tickerAnim.lastTs = ts;
+    let dt = (ts - tickerAnim.lastTs) / 1000;
+    tickerAnim.lastTs = ts;
+    if (!isFinite(dt) || dt < 0) dt = 0;
+    if (dt > 0.2) dt = 0.2; // защита от скачка после переключения вкладки
+
+    if (cycle > 0) {
+        if (tickerAnim.offset >= cycle) tickerAnim.offset = tickerAnim.offset % cycle;
+
+        const itemsCount = (typeof newsTickerState !== 'undefined' && Array.isArray(newsTickerState.items))
+            ? newsTickerState.items.length : 0;
+        const durationSec = Math.max(22, Math.min(95, itemsCount * 14 || 26));
+        const speed = cycle / durationSec; // px в секунду, как было раньше
+
+        const paused = els.bar.matches && els.bar.matches(':hover');
+        if (!paused) {
+            tickerAnim.offset += speed * dt;
+            if (tickerAnim.offset >= cycle) tickerAnim.offset -= cycle;
+        }
+        els.marquee.style.transform = 'translateX(' + (trackWidth - tickerAnim.offset) + 'px)';
+    }
+
+    tickerAnim.rafId = requestAnimationFrame(newsTickerFrame);
+}
+
+function ensureNewsTickerAnimating() {
+    if (tickerAnim.rafId !== null) return;
+    tickerAnim.lastTs = 0;
+    tickerAnim.rafId = requestAnimationFrame(newsTickerFrame);
+}
+
 function syncNewsTickerWidth() {
+    const els = getNewsTickerElements();
+    if (!els) return;
+
+    if (isReducedMotionOn()) {
+        els.marquee.style.transform = 'none';
+        return;
+    }
+
+    const trackWidth = els.track.clientWidth;
+    const contentWidth = els.marquee.scrollWidth;
+    const cycle = trackWidth + contentWidth;
+
+    if (cycle > 0 && tickerAnim.offset >= cycle) {
+        tickerAnim.offset = tickerAnim.offset % cycle;
+    }
+    els.marquee.style.transform = 'translateX(' + (trackWidth - tickerAnim.offset) + 'px)';
+    ensureNewsTickerAnimating();
 }
 
 function renderNewsTicker() {
@@ -120,15 +201,20 @@ function renderNewsTicker() {
         }).join('');
     }
 
-    const durationSec = Math.max(22, Math.min(95, items.length * 14 || 26));
+    // Если текст ленты не изменился — не трогаем DOM, чтобы не сбрасывать прокрутку
+    if (bar.dataset.tickerSignature === stripHTML && bar.querySelector('.city-ticker-marquee')) {
+        syncNewsTickerWidth();
+        return;
+    }
+    bar.dataset.tickerSignature = stripHTML;
+
     bar.innerHTML =
         '<div class="city-ticker-badge">⚡ Ведомости</div>' +
         '<div class="city-ticker-track">' +
-            '<div class="city-ticker-marquee" style="animation-duration:' + durationSec + 's;">' + stripHTML + '</div>' +
+            '<div class="city-ticker-marquee">' + stripHTML + '</div>' +
         '</div>';
 
     syncNewsTickerWidth();
-    setTimeout(syncNewsTickerWidth, 200);
 }
 
 (function hookCityEventsToNewsTicker() {

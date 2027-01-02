@@ -673,6 +673,7 @@ function openProfilePage() {
 function openUserProfile(targetName) {
     if (!targetName) return;
     viewingUserName = targetName;
+    if (typeof saveLastTab === 'function') saveLastTab('profile', targetName);
     document.querySelectorAll('.page').forEach(function (p) { p.classList.remove('active'); });
     document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
     const page = document.getElementById('profile');
