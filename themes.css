@@ -4,28 +4,48 @@
 
 /* 1. МЯГКАЯ ДНЕВНАЯ ТЕМА */
 body.theme-light {
-    --bg: #d4dce6;
-    --bg-2: #c6d0dd;
-    --panel: #e3e9f1;
-    --panel-2: #d9e1eb;
-    --panel-3: #cbd5e1;
-    --border: #b4c0cf;
-    --border-2: #94a3b8;
-    --text: #1e293b;
-    --dim: #334155;
-    --mute: #526277;
-    --accent: #365edc;
-    --gold: #a16207;
-    background: #d4dce6 !important;
-    color: #1e293b !important;
+    --bg: #abb6c6;
+    --bg-2: #9faec0;
+    --panel: #bcc6d4;
+    --panel-2: #b2bdcc;
+    --panel-3: #a4b1c4;
+    --input: #c5cedb;
+    --border: #929fb3;
+    --border-2: #7b899e;
+    --text: #111827;
+    --dim: #243042;
+    --mute: #3f4e66;
+    --accent: #2548b8;
+    --accent-2: #5232b8;
+    --accent-soft: rgba(37, 72, 184, 0.16);
+    --gold: #7c4a00;
+    --red: #a61e1e;
+    --green: #166534;
+    background: #abb6c6 !important;
+    color: #111827 !important;
 }
 
 body.theme-light .sidebar {
-    background: #dce3ec !important;
-    border-right: 1px solid #b4c0cf !important;
+    background: #b4becd !important;
+    border-right: 1px solid #929fb3 !important;
 }
 
-/* Убираем лишний прямоугольник вокруг шапки «Общая площадь» */
+body.theme-light .sidebar-logo span,
+body.theme-light .header-card h2,
+body.theme-light .feed-header h2,
+body.theme-light .sug-title,
+body.theme-light .shop-item-title,
+body.theme-light .econ-panel-title,
+body.theme-light .passport-name,
+body.theme-light .stat-item strong,
+body.theme-light .comment-author,
+body.theme-light .post-poll-question,
+body.theme-light .workbook-entry-text,
+body.theme-light .daily-quest-name,
+body.theme-light .online-widget-title {
+    color: #0d131f !important;
+}
+
 body.theme-light .header-card,
 body.theme-newspaper .header-card,
 body.theme-terminal .header-card {
@@ -36,47 +56,137 @@ body.theme-terminal .header-card {
     padding-right: 0 !important;
 }
 
-body.theme-light .post-card,
-body.theme-light .online-widget-card,
-body.theme-light .faction-card,
-body.theme-light .passport-card,
-body.theme-light .modal-box,
-body.theme-light .daily-quest-item {
-    background: #e3e9f1 !important;
-    border-color: #b4c0cf !important;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+body.theme-light .tab-btn {
+    color: #243042 !important;
 }
 
-body.theme-light .header-card h2,
-body.theme-light .post-text,
-body.theme-light .daily-quest-name,
-body.theme-light .online-widget-title {
-    color: #0f172a !important;
-}
-
-body.theme-light .sug-filter-btn {
-    background: #d9e1eb !important;
-    color: #334155 !important;
-    border-color: #b4c0cf !important;
-}
-
-body.theme-light .sug-filter-btn.active {
-    background: #365edc !important;
-    color: #f8fafc !important;
-    border-color: #365edc !important;
+body.theme-light .tab-btn:hover {
+    background: #a4b1c4 !important;
+    color: #0d131f !important;
 }
 
 body.theme-light .tab-btn.active {
-    background: #cbd6e6 !important;
-    color: #1d4ed8 !important;
+    background: #9caac0 !important;
+    color: #19399e !important;
+    border-color: #7c8ca6 !important;
+    box-shadow: none !important;
+}
+
+body.theme-light .post-card,
+body.theme-light .post-creator,
+body.theme-light .online-widget-card,
+body.theme-light .faction-card,
+body.theme-light .sug-card,
+body.theme-light .report-card,
+body.theme-light .citizen-row-card,
+body.theme-light .econ-hero-card,
+body.theme-light .econ-panel-box,
+body.theme-light .shop-item-card,
+body.theme-light .shop-active-bar,
+body.theme-light .court-case-header-card,
+body.theme-light .court-chat-box,
+body.theme-light .passport-card,
+body.theme-light .modal-box,
+body.theme-light .chats-layout,
+body.theme-light .dev-backup-panel,
+body.theme-light .workbook-entry-row,
+body.theme-light .workbook-header-note {
+    background: #bcc6d4 !important;
+    border-color: #929fb3 !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
+}
+
+body.theme-light .post-text,
+body.theme-light .sug-text,
+body.theme-light .faction-desc,
+body.theme-light .comment-text,
+body.theme-light .msg-text,
+body.theme-light .passport-bio,
+body.theme-light .guestbook-entry-text,
+body.theme-light .log-details,
+body.theme-light .report-quoted-text,
+body.theme-light .court-case-desc,
+body.theme-light .court-chat-msg-text {
+    color: #151e2b !important;
+}
+
+body.theme-light .sug-resolution-box,
+body.theme-light .comment-item,
+body.theme-light .daily-quest-item,
+body.theme-light .guestbook-card,
+body.theme-light .guestbook-entry-row,
+body.theme-light .influence-card,
+body.theme-light .achievements-card,
+body.theme-light .report-quoted-post,
+body.theme-light .log-card,
+body.theme-light .econ-rich-row,
+body.theme-light .econ-tx-row,
+body.theme-light .court-chat-msg,
+body.theme-light .chat-msg,
+body.theme-light .chats-sidebar,
+body.theme-light .chat-window-header {
+    background: #b2bdcc !important;
+    border-color: #8c99ad !important;
+    color: #151e2b !important;
+}
+
+body.theme-light .chat-msg.mine {
+    background: #9fb4db !important;
+    border-color: #7794cc !important;
+}
+
+body.theme-light .sug-filter-btn,
+body.theme-light .sug-owner-btn,
+body.theme-light .faction-edit-btn,
+body.theme-light .sug-star-btn,
+body.theme-light .comment-toggle-btn {
+    background: #bcc6d4 !important;
+    color: #1d2838 !important;
+    border-color: #8896ab !important;
+}
+
+body.theme-light .sug-filter-btn.active,
+body.theme-light .sug-owner-btn.active {
+    background: #2548b8 !important;
+    color: #eef2f8 !important;
+    border-color: #2548b8 !important;
+}
+
+body.theme-light .top-profile-bar,
+body.theme-light .notif-bell-btn,
+body.theme-light .notif-dropdown,
+body.theme-light .profile-dropdown-menu,
+body.theme-light .god-actions-dropdown {
+    background: #bcc6d4 !important;
+    border-color: #8896ab !important;
+    color: #111827 !important;
+}
+
+body.theme-light .top-profile-name,
+body.theme-light .dropdown-item-btn,
+body.theme-light .god-menu-item {
+    color: #111827 !important;
 }
 
 body.theme-light input,
 body.theme-light textarea,
 body.theme-light select {
-    background: #eaeff5 !important;
-    color: #0f172a !important;
-    border-color: #b4c0cf !important;
+    background: #c5cedb !important;
+    color: #111827 !important;
+    border-color: #8391a6 !important;
+}
+
+body.theme-light .nick-dev {
+    background: linear-gradient(90deg, #853d00, #ad5700, #662d00, #853d00) !important;
+    background-size: 200% auto !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+}
+body.theme-light .nick-admin {
+    background: linear-gradient(90deg, #1f2937, #475569, #0f172a, #1f2937) !important;
+    background-size: 200% auto !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
 }
 
 /* 2. ИДЕЙНАЯ ПЕЧАТНАЯ ГАЗЕТА («ВЕДОМОСТИ ЛЮДОГРАДА») */

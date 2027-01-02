@@ -208,5 +208,11 @@ document.addEventListener('click', function () {
     if (dd) dd.classList.remove('open');
 });
 
-mountCitySearchBar();
-setTimeout(mountCitySearchBar, 500);
+function updateCitySearchVisibility() {
+    const box = document.getElementById('cityGlobalSearchBox');
+    const feedPage = document.getElementById('feed');
+    if (!box || !feedPage) return;
+    const isFeedActive = feedPage.classList.contains('active');
+    box.style.visibility = isFeedActive ? 'visible' : 'hidden';
+    box.style.pointerEvents = isFeedActive ? 'auto' : 'none';
+}
