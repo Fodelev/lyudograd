@@ -571,3 +571,269 @@ initCloudSync();
         } catch (e) {}
     };
 })();
+// ---------- АВТОРИЗАЦИЯ И ПРОФИЛИ В SUPABASE ----------
+function loginToInternalEmail(login) {
+    return String(login || '').trim().toLowerCase() + '@lyudograd.local';
+}
+
+function showAuthError(msg) {
+    const errEl = document.getElementById('authErrorMsg');
+    if (!errEl) return;
+    if (!msg) {
+        errEl.style.display = 'none';
+        errEl.textContent = '';
+    } else {
+        errEl.style.display = 'block';
+        errEl.textContent = msg;
+    }
+}
+
+function openAuthModal(mode) {
+    const scr = document.getElementById('authScreen');
+    if (!scr) return;
+    showAuthError('');
+    switchAuthMode(mode || 'login');
+    scr.classList.remove('hidden');
+    const firstInp = (mode === 'register')
+        ? document.getElementById('authDisplayName')
+        : document.getElementById('authLoginInput');
+    if (firstInp) setTimeout(function () { firstInp.focus(); }, 50);
+}
+
+function closeAuthModal() {
+    const scr = document.getElementById('authScreen');
+    if (scr) scr.classList.add('hidden');
+    showAuthError('');
+}
+
+function switchAuthMode(mode) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    showAuthError('');
+    const tabL = document.getElementById('authTabLogin');
+    const tabR = document.getElementById('authTabRegister');
+    const nameGrp = document.getElementById('authNameGroup');
+    const subBtn = document.getElementById('authSubmitBtn');
+    if (tabL) tabL.classList.toggle('active', authMode === 'login');
+    if (tabR) tabR.classList.toggle('active', authMode === 'register');
+    if (nameGrp) nameGrp.style.display = authMode === 'register' ? 'block' : 'none';
+    if (subBtn) subBtn.textContent = authMode === 'register' ? 'Получить паспорт и войти' : 'Войти в город';
+}
+
+async function submitAuth() {
+    if (!sbClient) {
+        showAuthError('Облако ещё подключается, попробуйте через секунду.');
+        return;
+    }
+    const loginVal = (document.getElementById('authLoginInput') || {}).value || '';
+    const passVal = (document.getElementById('authPasswordInput') || {}).value || '';
+    const nameVal = (document.getElementById('authDisplayName') || {}).value || '';
+
+    const cleanLogin = loginVal.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(cleanLogin)) {
+        showAuthError('Логин: 3–24 символа (латинские буквы, цифры или _).');
+        return;
+    }
+    if (passVal.length < 6) {
+        showAuthError('Пароль должен содержать минимум 6 символов.');
+        return;
+    }
+
+    const email = loginToInternalEmail(cleanLogin);
+    const subBtn = document.getElementById('authSubmitBtn');
+    if (subBtn) subBtn.disabled = true;
+    showAuthError('');
+
+    try {
+        if (authMode === 'register') {
+            const displayName = nameVal.trim();
+            if (!displayName || displayName.length > 30) {
+                showAuthError('Укажите имя персонажа (от 1 до 30 символов).');
+                return;
+            }
+            if (typeof isProtectedName === 'function' && isProtectedName(displayName)) {
+                showAuthError('Это имя зарезервировано городом.');
+                return;
+            }
+            if (Object.values(usersRegistry).some(function (u) {
+                return u && String(u.name).toLowerCase() === displayName.toLowerCase();
+            })) {
+                showAuthError('Житель с таким именем уже существует!');
+                return;
+            }
+
+            const { data: signUpData, error: signUpErr } = await sbClient.auth.signUp({
+                email: email,
+                password: passVal
+            });
+            if (signUpErr) {
+                showAuthError(signUpErr.message.includes('already') ? 'Этот логин уже занят!' : signUpErr.message);
+                return;
+            }
+
+            const uid = signUpData && signUpData.user ? signUpData.user.id : ('u_' + Date.now());
+            const newProfile = normalizeUser({
+                id: uid,
+                name: displayName,
+                username: generateUniqueUsername(cleanLogin),
+                bio: 'Житель города абсолютного безумия.',
+                role: 'user',
+                status: 'active',
+                joinedDate: formatJoinDate(),
+                lastSeen: new Date().toISOString()
+            }, displayName);
+
+            await sbClient.from('profiles').upsert({
+                id: uid,
+                name: newProfile.name,
+                username: newProfile.username,
+                bio: newProfile.bio,
+                role: newProfile.role,
+                status: newProfile.status,
+                joined_date: newProfile.joinedDate,
+                last_seen: newProfile.lastSeen
+            });
+
+            currentUser = newProfile;
+            usersRegistry[newProfile.name] = newProfile;
+            localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
+            localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+            if (typeof pushStateToCloud === 'function') pushStateToCloud('users_registry', usersRegistry);
+
+            closeAuthModal();
+            updateTopAvatar();
+            if (typeof renderPosts === 'function') renderPosts();
+            if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+            toast('🎉 Добро пожаловать в Людоград, ' + newProfile.name + '!', 'success');
+        } else {
+            const { data: signInData, error: signInErr } = await sbClient.auth.signInWithPassword({
+                email: email,
+                password: passVal
+            });
+            if (signInErr) {
+                showAuthError('Неверный логин или пароль.');
+                return;
+            }
+
+            const uid = signInData && signInData.user ? signInData.user.id : null;
+            let row = null;
+            if (uid) {
+                const res = await sbClient.from('profiles').select('*').eq('id', uid).maybeSingle();
+                row = res.data;
+            }
+
+            const loadedName = (row && row.name) || cleanLogin;
+            const prevReg = usersRegistry[loadedName] || {};
+            const restored = normalizeUser(Object.assign({}, prevReg, {
+                id: uid || prevReg.id,
+                name: loadedName,
+                username: (row && row.username) || prevReg.username || cleanLogin,
+                bio: (row && row.bio !== undefined) ? row.bio : (prevReg.bio || ''),
+                avatar: (row && row.avatar) || prevReg.avatar || '',
+                banner: (row && row.banner) || prevReg.banner || '',
+                role: (row && row.role) || prevReg.role || 'user',
+                status: (row && row.status) || prevReg.status || 'active',
+                joinedDate: (row && (row.joined_date || row.joinedDate)) || prevReg.joinedDate || '17 декабря 2026 г.',
+                lastSeen: new Date().toISOString()
+            }), loadedName);
+
+            currentUser = restored;
+            usersRegistry[restored.name] = restored;
+            localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
+            localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+            if (restored.role === 'dev' || restored.role === 'admin') {
+                localStorage.setItem('rp_master_staff', JSON.stringify(restored));
+            }
+            updateMyLastSeenInCloud();
+
+            closeAuthModal();
+            updateTopAvatar();
+            if (typeof renderPosts === 'function') renderPosts();
+            if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+            if (typeof refreshShopWidgets === 'function') refreshShopWidgets();
+            toast('👋 С возвращением в Людоград, ' + restored.name + '!', 'success');
+        }
+    } catch (e) {
+        showAuthError('Ошибка входа: ' + (e && e.message ? e.message : e));
+    } finally {
+        if (subBtn) subBtn.disabled = false;
+    }
+}
+async function logoutUser() {
+    if (sbClient && currentUser && currentUser.name && currentUser.name !== 'Гость') {
+        await updateMyLastSeenInCloud();
+        try { await sbClient.auth.signOut(); } catch (e) {}
+    }
+    localStorage.removeItem('rp_master_staff');
+    currentUser = createGuestUser();
+    viewingUserName = currentUser.name;
+    localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
+
+    const menu = document.getElementById('topProfileDropdown');
+    if (menu) menu.classList.remove('open');
+
+    updateTopAvatar();
+    if (typeof openTab === 'function') openTab('feed');
+    if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+    toast('Вы вышли из аккаунта.', 'info');
+}
+
+async function pushProfileToCloud(userObj) {
+    if (!sbClient || !userObj || !userObj.id) return;
+    try {
+        await sbClient.from('profiles').upsert({
+            id: userObj.id,
+            name: userObj.name,
+            username: userObj.username,
+            bio: userObj.bio || '',
+            avatar: userObj.avatar || '',
+            banner: userObj.banner || '',
+            role: userObj.role || 'user',
+            status: userObj.status || 'active',
+            last_seen: userObj.lastSeen || new Date().toISOString()
+        });
+    } catch (e) {}
+    if (typeof pushStateToCloud === 'function' && typeof usersRegistry === 'object') {
+        pushStateToCloud('users_registry', usersRegistry);
+    }
+}
+
+async function uploadProfileImageToCloud(file, type) {
+    if (!sbClient || !file) throw new Error('Нет подключения к облаку');
+    const ext = (file.name || 'img.png').split('.').pop().toLowerCase();
+    const path = 'profiles/' + (type || 'avatar') + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '.' + ext;
+    const { error } = await sbClient.storage.from(ATTACHMENTS_BUCKET).upload(path, file, { contentType: file.type, upsert: true });
+    if (error) throw error;
+    const { data: pub } = sbClient.storage.from(ATTACHMENTS_BUCKET).getPublicUrl(path);
+    return { url: pub && pub.publicUrl ? pub.publicUrl : '' };
+}
+
+async function deleteOwnAccount() {
+    if (isGuestUser() || !currentUser || !currentUser.id) return;
+    if (!confirm('Удалить ваш аккаунт и паспорт навсегда?')) return;
+    const targetName = currentUser.name;
+    try {
+        await sbClient.from('profiles').delete().eq('id', currentUser.id);
+    } catch (e) {}
+    delete usersRegistry[targetName];
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+    if (typeof pushStateToCloud === 'function') pushStateToCloud('users_registry', usersRegistry);
+    if (typeof cleanupDeletedUserFromFactions === 'function') cleanupDeletedUserFromFactions(targetName);
+    await logoutUser();
+    toast('Ваш аккаунт удалён.', 'info');
+}
+
+async function deleteCloudAccount(targetName) {
+    if (!isDev() || !targetName || isProtectedUser(targetName)) return;
+    if (!confirm('Удалить аккаунт жителя «' + targetName + '» навсегда?')) return;
+    const u = usersRegistry[targetName];
+    if (u && u.id && sbClient) {
+        try { await sbClient.from('profiles').delete().eq('id', u.id); } catch (e) {}
+    }
+    delete usersRegistry[targetName];
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+    if (typeof pushStateToCloud === 'function') pushStateToCloud('users_registry', usersRegistry);
+    if (typeof cleanupDeletedUserFromFactions === 'function') cleanupDeletedUserFromFactions(targetName);
+    if (typeof openTab === 'function') openTab('feed');
+    toast('Аккаунт жителя «' + targetName + '» удалён.', 'success');
+}
