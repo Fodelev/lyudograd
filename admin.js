@@ -90,6 +90,7 @@ function openAdminSubtab(subtabName, btnEl) {
 
 function renderAdminPanel() {
     if (!hasAdminRole()) return;
+    ensureAdminNewsSubtab();
     updateAdminBadgeCount();
     renderDevBackupPanel();
     renderReportsTab();
@@ -97,6 +98,7 @@ function renderAdminPanel() {
     renderCitizensTab();
     renderLogsTab();
     renderAdminSuggestionsTab();
+    renderAdminNewsTab();
 }
 
 // ---------- ЖАЛОБЫ ----------
@@ -641,3 +643,134 @@ function triggerRestoreCityBackup() {
 }
 
 updateAdminBadgeCount();
+// ---------- УПРАВЛЕНИЕ БЕГУЩЕЙ ЛЕНТОЙ «ВЕДОМОСТИ» (DEV + ADMIN) ----------
+function ensureAdminNewsSubtab() {
+    if (!hasAdminRole()) return;
+    const panel = document.getElementById('adminPanel');
+    if (!panel) return;
+
+    const anyTabBtn = panel.querySelector('.admin-subtab-btn');
+    const tabsBar = anyTabBtn ? anyTabBtn.parentElement : null;
+    if (tabsBar && !document.getElementById('adminNewsSubtabBtn')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'adminNewsSubtabBtn';
+        btn.className = 'admin-subtab-btn';
+        btn.textContent = '⚡ Ведомости';
+        btn.onclick = function () { openAdminSubtab('news', btn); };
+        tabsBar.appendChild(btn);
+    }
+
+    const anySubpage = panel.querySelector('.admin-subpage');
+    const subHost = anySubpage ? anySubpage.parentElement : panel;
+    if (subHost && !document.getElementById('adminSub-news')) {
+        const page = document.createElement('div');
+        page.id = 'adminSub-news';
+        page.className = 'admin-subpage';
+        page.innerHTML = '<div id="adminNewsManagerBox"></div>';
+        subHost.appendChild(page);
+    }
+}
+
+function adminPublishCustomNews() {
+    if (!hasAdminRole()) return;
+    const iconEl = document.getElementById('adminNewsIconSelect');
+    const textEl = document.getElementById('adminNewsTextInput');
+    const icon = iconEl ? iconEl.value : '⚡';
+    const text = textEl ? textEl.value.trim() : '';
+
+    if (!text) {
+        toast('Введите текст новости для бегущей строки!', 'error');
+        return;
+    }
+
+    if (typeof pushCityNews === 'function') {
+        pushCityNews(icon, text);
+    } else if (typeof newsTickerState !== 'undefined') {
+        newsTickerState.items.unshift({
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            icon: icon,
+            text: text,
+            time: nowTime()
+        });
+        localStorage.setItem('rp_news_ticker', JSON.stringify(newsTickerState));
+        if (typeof pushStateToCloud === 'function') pushStateToCloud('news_ticker', newsTickerState);
+        if (typeof renderNewsTicker === 'function') renderNewsTicker();
+    }
+
+    if (textEl) textEl.value = '';
+    addAdminLog('⚡ Выпуск в «Ведомости»', '#fbbf24',
+        'Модератор <strong>' + esc(currentUser.name) + '</strong> запустил(а) новость в бегущую строку: «' + esc(text) + '».');
+    renderAdminNewsTab();
+    toast('⚡ Новость запущена в бегущую строку!', 'success');
+}
+
+function adminDeleteTickerNews(newsId) {
+    if (!hasAdminRole() || typeof newsTickerState === 'undefined' || !Array.isArray(newsTickerState.items)) return;
+    newsTickerState.items = newsTickerState.items.filter(function (it) { return it && String(it.id) !== String(newsId); });
+    localStorage.setItem('rp_news_ticker', JSON.stringify(newsTickerState));
+    if (typeof pushStateToCloud === 'function') pushStateToCloud('news_ticker', newsTickerState);
+    if (typeof renderNewsTicker === 'function') renderNewsTicker();
+    renderAdminNewsTab();
+    toast('Новость удалена из ленты.', 'info');
+}
+
+function adminClearAllTickerNews() {
+    if (!hasAdminRole() || typeof newsTickerState === 'undefined') return;
+    if (!confirm('Очистить всю бегущую строку «Ведомостей» на сегодня?')) return;
+    newsTickerState.items = [];
+    localStorage.setItem('rp_news_ticker', JSON.stringify(newsTickerState));
+    if (typeof pushStateToCloud === 'function') pushStateToCloud('news_ticker', newsTickerState);
+    if (typeof renderNewsTicker === 'function') renderNewsTicker();
+    addAdminLog('🗑️ Очистка «Ведомостей»', '#f87171',
+        'Модератор <strong>' + esc(currentUser.name) + '</strong> очистил(а) бегущую ленту новостей.');
+    renderAdminNewsTab();
+    toast('Лента «Ведомостей» очищена.', 'info');
+}
+function renderAdminNewsTab() {
+    const box = document.getElementById('adminNewsManagerBox');
+    if (!box || !hasAdminRole()) return;
+
+    const items = (typeof newsTickerState !== 'undefined' && Array.isArray(newsTickerState.items))
+        ? newsTickerState.items
+        : [];
+
+    let listHTML = '';
+    if (items.length === 0) {
+        listHTML = '<div class="empty-chat-hint">В бегущей строке за сегодня пока пусто — крутится ночная заглушка.</div>';
+    } else {
+        listHTML = items.map(function (it) {
+            return '<div class="report-card" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+                '<div style="min-width:0;font-size:13.5px;">' +
+                    '<span style="color:#888;font-size:11.5px;font-weight:700;">[' + esc(it.time || '') + ' МСК]</span> ' +
+                    '<span>' + esc(it.icon || '⚡') + '</span> ' +
+                    '<span>' + esc(it.text || '') + '</span>' +
+                '</div>' +
+                '<button type="button" class="ban-btn" style="padding:5px 10px;flex-shrink:0;" onclick="adminDeleteTickerNews(\'' + attrStr(it.id) + '\')">🗑️ Удалить</button>' +
+            '</div>';
+        }).join('');
+    }
+
+    box.innerHTML =
+        '<div class="report-card" style="border-left-color:#fbbf24;margin-bottom:14px;">' +
+            '<div class="report-card-header">' +
+                '<strong>⚡ Запустить срочную новость в «Ведомости»</strong>' +
+                (items.length > 0 ? '<button type="button" class="faction-leave-btn" onclick="adminClearAllTickerNews()">🗑️ Очистить всю ленту</button>' : '') +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
+                '<select id="adminNewsIconSelect" class="admin-select" style="width:74px;">' +
+                    '<option value="⚡">⚡</option>' +
+                    '<option value="🚨">🚨</option>' +
+                    '<option value="🏛️">🏛️</option>' +
+                    '<option value="🔨">🔨</option>' +
+                    '<option value="🔥">🔥</option>' +
+                    '<option value="📢">📢</option>' +
+                '</select>' +
+                '<input type="text" id="adminNewsTextInput" class="comment-input" style="flex:1;min-width:220px;" placeholder="Текст экстренной сводки для Общей площади..." onkeydown="if(event.key===\'Enter\')adminPublishCustomNews()">' +
+                '<button type="button" class="publish-btn" style="padding:9px 16px;" onclick="adminPublishCustomNews()">В эфир</button>' +
+            '</div>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:8px;">' + listHTML + '</div>';
+}
+
+setTimeout(ensureAdminNewsSubtab, 300);

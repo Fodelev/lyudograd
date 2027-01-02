@@ -442,10 +442,33 @@ function renderPosts() {
                 '</div>';
         });
 
+        const createdTs = Number(post.createdAt || (typeof post.id === 'number' && post.id > 1700000000000 ? post.id : 0));
+        const canEditPost = !isGuestUser() && post.author === currentUser.name && createdTs > 0 && (Date.now() - createdTs < 3600000);
+        const isEditingThisPost = typeof editingPostId !== 'undefined' && editingPostId === post.id;
+
         const canDeletePost = post.author === currentUser.name || hasAdminRole();
+        const editBtnHTML = canEditPost
+            ? '<button type="button" class="action-btn" style="color:var(--accent);" onclick="startEditPost(' + post.id + ')">Редактировать</button>'
+            : '';
         const rightActionBtn = canDeletePost
-            ? '<button type="button" class="action-btn delete-btn" onclick="deletePost(' + post.id + ')">Удалить</button>'
+            ? '<div style="display:flex;align-items:center;gap:8px;">' + editBtnHTML + '<button type="button" class="action-btn delete-btn" onclick="deletePost(' + post.id + ')">Удалить</button></div>'
             : '<button type="button" class="action-btn report-post-btn" onclick="openReportModal(' + post.id + ')">Жалоба</button>';
+
+        const editedBadgeHTML = post.editedAt ? ' <span style="opacity:.65;font-size:11px;" title="Публикация была отредактирована">(изм.)</span>' : '';
+
+        let bodyContentHTML = '';
+        if (isEditingThisPost) {
+            bodyContentHTML =
+                '<div style="display:flex;flex-direction:column;gap:8px;margin:6px 0 10px;">' +
+                    '<textarea id="editPostTextarea-' + post.id + '" rows="4" style="width:100%;resize:vertical;">' + esc(post.text || '') + '</textarea>' +
+                    '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+                        '<button type="button" class="sug-filter-btn" onclick="cancelEditPost()">Отмена</button>' +
+                        '<button type="button" class="publish-btn" style="padding:6px 14px;" onclick="saveEditedPost(' + post.id + ')">Сохранить</button>' +
+                    '</div>' +
+                '</div>';
+        } else if (post.text) {
+            bodyContentHTML = '<div class="post-text">' + esc(post.text) + '</div>';
+        }
 
         const postElement = document.createElement('div');
         postElement.className = 'post-card';
@@ -456,9 +479,9 @@ function renderPosts() {
                     '<span class="author-name">' + renderNickHTML(post.author) + '</span>' +
                     factionHTML +
                 '</div>' +
-                '<span class="post-time">' + esc(formatLocalPostTime(post)) + '</span>' +
+                '<span class="post-time">' + esc(formatLocalPostTime(post)) + editedBadgeHTML + '</span>' +
             '</div>' +
-            (post.text ? '<div class="post-text">' + esc(post.text) + '</div>' : '') +
+            bodyContentHTML +
             renderAttachmentsHTML(post.attachments) +
             renderPostPollHTML(post) +
             '<div class="post-footer">' +
@@ -646,6 +669,60 @@ function deletePost(id) {
     delete pendingCommentAttachments[id];
     if (openPostReactionId === id) openPostReactionId = null;
     savePosts();
+}
+let editingPostId = null;
+
+function startEditPost(postId) {
+    const post = posts.find(function (p) { return p && p.id === postId; });
+    if (!post || post.author !== currentUser.name) return;
+    const createdTs = Number(post.createdAt || (typeof post.id === 'number' && post.id > 1700000000000 ? post.id : 0));
+    if (!createdTs || Date.now() - createdTs >= 3600000) {
+        toast('⏳ Время редактирования истекло (доступно только в течение 1 часа).', 'warn');
+        renderPosts();
+        return;
+    }
+    editingPostId = postId;
+    renderPosts();
+    const ta = document.getElementById('editPostTextarea-' + postId);
+    if (ta) {
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+}
+
+function cancelEditPost() {
+    editingPostId = null;
+    renderPosts();
+}
+
+function saveEditedPost(postId) {
+    const post = posts.find(function (p) { return p && p.id === postId; });
+    if (!post || post.author !== currentUser.name) return;
+    const createdTs = Number(post.createdAt || (typeof post.id === 'number' && post.id > 1700000000000 ? post.id : 0));
+    if (!createdTs || Date.now() - createdTs >= 3600000) {
+        editingPostId = null;
+        toast('⏳ Время редактирования истекло (1 час).', 'warn');
+        renderPosts();
+        return;
+    }
+
+    const ta = document.getElementById('editPostTextarea-' + postId);
+    const newText = ta ? ta.value.trim() : '';
+    const hasAttachments = Array.isArray(post.attachments) && post.attachments.length > 0;
+    const hasPoll = Boolean(post.poll && Array.isArray(post.poll.options) && post.poll.options.length > 0);
+
+    if (!newText && !hasAttachments && !hasPoll) {
+        toast('Текст поста не может быть пустым!', 'error');
+        return;
+    }
+
+    if (newText !== (post.text || '')) {
+        post.text = newText;
+        post.editedAt = Date.now();
+    }
+    editingPostId = null;
+    savePosts();
+    toast('✏️ Публикация отредактирована.', 'success');
 }
 
 renderPosts();
