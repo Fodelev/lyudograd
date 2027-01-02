@@ -211,8 +211,24 @@ document.addEventListener('click', function () {
 function updateCitySearchVisibility() {
     const box = document.getElementById('cityGlobalSearchBox');
     const feedPage = document.getElementById('feed');
-    if (!box || !feedPage) return;
-    const isFeedActive = feedPage.classList.contains('active');
+    if (!box) return;
+    const isFeedActive = !feedPage || feedPage.classList.contains('active');
     box.style.visibility = isFeedActive ? 'visible' : 'hidden';
     box.style.pointerEvents = isFeedActive ? 'auto' : 'none';
 }
+
+function initCitySearchWithObserver() {
+    mountCitySearchBar();
+    updateCitySearchVisibility();
+
+    const feedPage = document.getElementById('feed');
+    if (feedPage && !feedPage.dataset.searchObserved) {
+        feedPage.dataset.searchObserved = '1';
+        const obs = new MutationObserver(updateCitySearchVisibility);
+        obs.observe(feedPage, { attributes: true, attributeFilter: ['class'] });
+    }
+}
+
+initCitySearchWithObserver();
+setTimeout(initCitySearchWithObserver, 300);
+setTimeout(initCitySearchWithObserver, 1000);
