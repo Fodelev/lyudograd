@@ -488,7 +488,7 @@ async function initCloudSync() {
     await syncProfilesLastSeenFromCloud();
     await updateMyLastSeenInCloud();
     forceRenderAllSyncedViews();
-    subscribeToCloudRealtime();
+    // subscribeToCloudRealtime();
 
     // Повторная подстраховка через 2.5 сек (на случай если первый запрос к Supabase моргнул)
     setTimeout(async function () {
