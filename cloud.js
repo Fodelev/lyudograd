@@ -437,11 +437,6 @@ async function updateMyLastSeenInCloud() {
         usersRegistry[currentUser.name].lastSeen = nowIso;
         writeLocalState('rp_users_registry', usersRegistry);
     }
-    if (currentUser.id) {
-        try {
-            await sbClient.from('profiles').update({ last_seen: nowIso }).eq('id', currentUser.id);
-        } catch (e) {}
-    }
     if (typeof pushStateToCloud === 'function' && typeof usersRegistry === 'object') {
         pushStateToCloud('users_registry', usersRegistry);
     }
@@ -450,13 +445,13 @@ async function updateMyLastSeenInCloud() {
 async function syncProfilesLastSeenFromCloud() {
     if (!sbClient || typeof usersRegistry !== 'object') return;
     try {
-        const { data, error } = await sbClient.from('profiles').select('id, name, username, bio, avatar, banner, role, status, last_seen');
+        const { data, error } = await sbClient.from('profiles').select('*');
         if (error || !Array.isArray(data)) return;
         let changed = false;
         data.forEach(function (row) {
             if (!row || !row.name) return;
             const prev = usersRegistry[row.name] || {};
-            const cloudSeen = row.last_seen || prev.lastSeen || null;
+            const cloudSeen = row.lastSeen || row.last_seen || prev.lastSeen || null;
             const bestSeen = (prev.lastSeen && cloudSeen)
                 ? (new Date(prev.lastSeen) > new Date(cloudSeen) ? prev.lastSeen : cloudSeen)
                 : (cloudSeen || prev.lastSeen || null);
