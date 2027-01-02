@@ -194,19 +194,24 @@ body.theme-newspaper {
     --bg: #cdc4b2;
     --bg-2: #c1b7a3;
     --panel: #dad2c1;
-    --panel-2: #d1c8b6;
-    --panel-3: #c4bba7;
+    --panel-2: #d0c6b2;
+    --panel-3: #c3b8a2;
+    --input: #e2dbcd;
     --border: #9e937d;
     --border-2: #7d725d;
-    --text: #211d17;
-    --dim: #3d362b;
-    --mute: #5c5243;
+    --text: #1e1a14;
+    --dim: #383126;
+    --mute: #574d3e;
     --accent: #7f271e;
+    --accent-2: #6b211a;
+    --accent-soft: rgba(127, 39, 30, 0.14);
     --gold: #784812;
+    --red: #8f1d14;
+    --green: #26592d;
     background-color: #cdc4b2 !important;
     background-image: radial-gradient(rgba(61, 54, 43, 0.06) 1px, transparent 0) !important;
     background-size: 18px 18px !important;
-    color: #211d17 !important;
+    color: #1e1a14 !important;
     font-family: Georgia, 'Times New Roman', serif !important;
 }
 
@@ -215,7 +220,22 @@ body.theme-newspaper .sidebar {
     border-right: 2px solid #8f846e !important;
 }
 
-/* Газетная передовица с двойной типографской линейкой */
+body.theme-newspaper .sidebar-logo span,
+body.theme-newspaper .header-card h2,
+body.theme-newspaper .feed-header h2,
+body.theme-newspaper .sug-title,
+body.theme-newspaper .shop-item-title,
+body.theme-newspaper .econ-panel-title,
+body.theme-newspaper .passport-name,
+body.theme-newspaper .stat-item strong,
+body.theme-newspaper .comment-author,
+body.theme-newspaper .post-poll-question,
+body.theme-newspaper .workbook-entry-text,
+body.theme-newspaper .daily-quest-name,
+body.theme-newspaper .online-widget-title {
+    color: #18140f !important;
+}
+
 body.theme-newspaper .header-card {
     border-bottom: 3px double #6e634f !important;
     border-radius: 0 !important;
@@ -228,32 +248,101 @@ body.theme-newspaper .header-card h2 {
     font-size: 24px !important;
     letter-spacing: 0.5px !important;
     text-transform: uppercase !important;
-    color: #1c1812 !important;
 }
 
-/* Сохраняем стильную бордовую кнопку публикации */
-body.theme-newspaper .header-card .publish-btn,
-body.theme-newspaper .publish-btn {
+body.theme-newspaper .publish-btn,
+body.theme-newspaper .open-creator-btn,
+body.theme-newspaper .comment-send-btn,
+body.theme-newspaper .faction-join-btn {
     background: #7f271e !important;
     border: 1px solid #591913 !important;
     color: #f5efe4 !important;
     border-radius: 4px !important;
+    box-shadow: none !important;
     font-family: Georgia, 'Times New Roman', serif !important;
-    letter-spacing: 0.4px !important;
 }
 
-/* Газетные вырезки и колонки без лишних скруглений */
+body.theme-newspaper .tab-btn {
+    border-radius: 4px !important;
+    color: #363026 !important;
+}
+
+body.theme-newspaper .tab-btn:hover {
+    background: #c7bda8 !important;
+    color: #18140f !important;
+}
+
+body.theme-newspaper .tab-btn.active {
+    background: #c2b7a1 !important;
+    color: #6e1f17 !important;
+    border-color: #8f846e !important;
+    border-left: 3px solid #7f271e !important;
+    box-shadow: none !important;
+}
 body.theme-newspaper .post-card,
+body.theme-newspaper .post-creator,
 body.theme-newspaper .online-widget-card,
 body.theme-newspaper .faction-card,
+body.theme-newspaper .sug-card,
+body.theme-newspaper .report-card,
+body.theme-newspaper .citizen-row-card,
+body.theme-newspaper .econ-hero-card,
+body.theme-newspaper .econ-panel-box,
+body.theme-newspaper .shop-item-card,
+body.theme-newspaper .shop-active-bar,
+body.theme-newspaper .court-case-header-card,
+body.theme-newspaper .court-chat-box,
 body.theme-newspaper .passport-card,
 body.theme-newspaper .modal-box,
-body.theme-newspaper .daily-quest-item {
+body.theme-newspaper .chats-layout,
+body.theme-newspaper .dev-backup-panel,
+body.theme-newspaper .workbook-entry-row,
+body.theme-newspaper .workbook-header-note {
     background: #dad2c1 !important;
     border: 1px solid #8f846e !important;
     border-top: 3px solid #6e634f !important;
     border-radius: 4px !important;
     box-shadow: 0 2px 6px rgba(33, 29, 23, 0.08) !important;
+}
+
+body.theme-newspaper .post-text,
+body.theme-newspaper .sug-text,
+body.theme-newspaper .faction-desc,
+body.theme-newspaper .comment-text,
+body.theme-newspaper .msg-text,
+body.theme-newspaper .passport-bio,
+body.theme-newspaper .guestbook-entry-text,
+body.theme-newspaper .log-details,
+body.theme-newspaper .report-quoted-text,
+body.theme-newspaper .court-case-desc,
+body.theme-newspaper .court-chat-msg-text {
+    color: #211d17 !important;
+}
+
+body.theme-newspaper .sug-resolution-box,
+body.theme-newspaper .comment-item,
+body.theme-newspaper .daily-quest-item,
+body.theme-newspaper .guestbook-card,
+body.theme-newspaper .guestbook-entry-row,
+body.theme-newspaper .influence-card,
+body.theme-newspaper .achievements-card,
+body.theme-newspaper .report-quoted-post,
+body.theme-newspaper .log-card,
+body.theme-newspaper .econ-rich-row,
+body.theme-newspaper .econ-tx-row,
+body.theme-newspaper .court-chat-msg,
+body.theme-newspaper .chat-msg,
+body.theme-newspaper .chats-sidebar,
+body.theme-newspaper .chat-window-header {
+    background: #d0c6b2 !important;
+    border-color: #968b74 !important;
+    border-radius: 4px !important;
+    color: #211d17 !important;
+}
+
+body.theme-newspaper .chat-msg.mine {
+    background: #c7baa1 !important;
+    border-color: #7f271e !important;
 }
 
 body.theme-newspaper .post-header {
@@ -262,102 +351,61 @@ body.theme-newspaper .post-header {
     margin-bottom: 10px !important;
 }
 
-body.theme-newspaper .post-text,
-body.theme-newspaper .daily-quest-name,
-body.theme-newspaper .online-widget-title {
-    color: #1c1812 !important;
-}
-
-body.theme-newspaper .online-widget-title {
-    text-transform: uppercase !important;
-    letter-spacing: 0.6px !important;
-    font-size: 12.5px !important;
-}
-
-body.theme-newspaper .sug-filter-btn {
-    background: #d1c8b6 !important;
-    color: #363026 !important;
+body.theme-newspaper .sug-filter-btn,
+body.theme-newspaper .sug-owner-btn,
+body.theme-newspaper .faction-edit-btn,
+body.theme-newspaper .sug-star-btn,
+body.theme-newspaper .comment-toggle-btn {
+    background: #d0c6b2 !important;
+    color: #2b251c !important;
     border: 1px solid #8f846e !important;
     border-radius: 3px !important;
     font-family: Georgia, 'Times New Roman', serif !important;
 }
 
-body.theme-newspaper .sug-filter-btn.active {
+body.theme-newspaper .sug-filter-btn.active,
+body.theme-newspaper .sug-owner-btn.active {
     background: #7f271e !important;
     color: #f5efe4 !important;
     border-color: #591913 !important;
 }
 
-body.theme-newspaper .tab-btn {
-    border-radius: 4px !important;
+body.theme-newspaper .top-profile-bar,
+body.theme-newspaper .notif-bell-btn,
+body.theme-newspaper .notif-dropdown,
+body.theme-newspaper .profile-dropdown-menu,
+body.theme-newspaper .god-actions-dropdown {
+    background: #dad2c1 !important;
+    border-color: #8f846e !important;
+    color: #1e1a14 !important;
 }
 
-body.theme-newspaper .tab-btn.active {
-    background: #c4bba7 !important;
-    color: #6e1f17 !important;
-    border-left: 3px solid #7f271e !important;
+body.theme-newspaper .top-profile-name,
+body.theme-newspaper .dropdown-item-btn,
+body.theme-newspaper .god-menu-item {
+    color: #1e1a14 !important;
 }
 
 body.theme-newspaper input,
 body.theme-newspaper textarea,
 body.theme-newspaper select {
-    background: #e4ddd0 !important;
-    color: #211d17 !important;
+    background: #e2dbcd !important;
+    color: #1e1a14 !important;
     border: 1px solid #8f846e !important;
     border-radius: 4px !important;
 }
-/* Гарантированный контраст логотипа вверху сайдбара и закреплённого поста над вкладками */
-body.theme-light .sidebar > div:first-child,
-body.theme-light .sidebar > div:first-child * {
-    background: none !important;
-    -webkit-background-clip: initial !important;
-    background-clip: initial !important;
-    color: #0f172a !important;
-    -webkit-text-fill-color: #0f172a !important;
-}
 
-body.theme-newspaper .sidebar > div:first-child,
-body.theme-newspaper .sidebar > div:first-child * {
-    background: none !important;
-    -webkit-background-clip: initial !important;
-    background-clip: initial !important;
-    color: #1c1812 !important;
-    -webkit-text-fill-color: #1c1812 !important;
+body.theme-newspaper .nick-dev {
+    background: linear-gradient(90deg, #784812, #9c5e17, #5c360c, #784812) !important;
+    background-size: 200% auto !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
 }
-
-body.theme-light .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer),
-body.theme-light .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer) * {
-    color: #0f172a !important;
-}
-
-body.theme-light .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer) {
-    background: #d5dfec !important;
-    border-color: #94a3b8 !important;
-}
-
-body.theme-newspaper .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer),
-body.theme-newspaper .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer) * {
-    color: #1c1812 !important;
-}
-
-body.theme-newspaper .feed-left-col > div:not(.header-card):not(#feedSortTabsBar):not(#postsContainer) {
-    background: #cfc4ae !important;
-    border-color: #8f846e !important;
-}
-body.theme-light #welcomeBanner,
-body.theme-light .welcome-banner,
-body.theme-light #welcomeBanner * {
-    background: #d5dfec !important;
-    border-color: #365edc !important;
-    color: #0f172a !important;
-}
-
-body.theme-newspaper #welcomeBanner,
-body.theme-newspaper .welcome-banner,
-body.theme-newspaper #welcomeBanner * {
-    background: #cfc4ae !important;
-    border-color: #7f271e !important;
-    color: #1c1812 !important;
+body.theme-newspaper .nick-admin {
+    background: linear-gradient(90deg, #383126, #5e5445, #1e1a14, #383126) !important;
+    background-size: 200% auto !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
 }
 
 /* 3. РЕЖИМ АРХИТЕКТОРА (ЗЕЛЁНЫЙ ТЕРМИНАЛ) */

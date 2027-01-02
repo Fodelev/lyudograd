@@ -131,7 +131,9 @@ function findShopPinSelect() {
         document.querySelector('#shop .shop-item-card:nth-child(3) select') ||
         document.querySelector('#shop select');
 }
-
+function buyPinPost() { return buyPinnedPostSlot(); }
+function purchasePinnedPost() { return buyPinnedPostSlot(); }
+function buyPostPin() { return buyPinnedPostSlot(); }
 function buyPinnedPostSlot() {
     if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы закреплять посты.')) return;
     if (getActivePinnedPostId()) {
@@ -297,7 +299,13 @@ function refreshShopWidgets() {
                 return '<option value="' + p.id + '">' + esc(String(p.text || 'Пост без текста').slice(0, 48)) + '</option>';
             }).join('');
     }
-
+    const pinCard = Array.from(document.querySelectorAll('#shop .shop-item-card')).find(function (c) {
+        return c.textContent && c.textContent.includes('Закреп поста');
+    });
+    if (pinCard) {
+        const pinBtn = pinCard.querySelector('button');
+        if (pinBtn) pinBtn.onclick = buyPinnedPostSlot;
+    }
     injectNewspaperShopCard();
 }
 
