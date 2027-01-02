@@ -119,6 +119,7 @@ function stripOuterWhiteBgToPng(file) {
         reader.readAsDataURL(file);
     });
 }
+
 function injectCityStickersStyles() {
     if (document.getElementById('cityStickersStyles')) return;
     const st = document.createElement('style');
@@ -206,6 +207,7 @@ async function handleUploadStickersFiles(fileList) {
     }
     saveCityStickersPack();
     renderCityStickersGrid();
+    applyStickersToMessagesAndPosts();
     toast('🎭 Загружено стикеров: ' + files.length + ' шт.!', 'success');
 }
 
@@ -224,6 +226,7 @@ function renameCitySticker(stkId, e) {
     cityStickersPack[idx].code = newCode.trim().replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase() || meta.code;
     saveCityStickersPack();
     renderCityStickersGrid();
+    applyStickersToMessagesAndPosts();
     toast('✏️ Параметры стикера обновлены!', 'success');
 }
 
@@ -234,6 +237,7 @@ function deleteCitySticker(stkId, e) {
     cityStickersPack = cityStickersPack.filter(function (s) { return s && s.id !== stkId; });
     saveCityStickersPack();
     renderCityStickersGrid();
+    applyStickersToMessagesAndPosts();
 }
 
 function sendOrInsertSticker(stkId) {
@@ -273,14 +277,18 @@ function renderCityStickersGrid() {
     }).join('');
 }
 
+// Заменяет :код: и [sticker:id] на картинки в тексте
 function applyStickersToMessagesAndPosts() {
-    if (cityStickersPack.length === 0) return;
-    document.querySelectorAll('.post-text, .msg-text, .chat-bubble, .comment-text').forEach(function (el) {
+    if (!Array.isArray(cityStickersPack) || cityStickersPack.length === 0) return;
+
+    document.querySelectorAll('.post-text, .msg-text, .chat-msg-text, .chat-bubble, .comment-text').forEach(function (el) {
         let html = el.innerHTML;
         let changed = false;
 
         html = html.replace(/:([a-zA-Z0-9_-]{2,24}):/g, function (match, code) {
-            const idx = cityStickersPack.findIndex(function (s, i) { return getStickerMeta(s, i).code === code.toLowerCase(); });
+            const idx = cityStickersPack.findIndex(function (s, i) {
+                return getStickerMeta(s, i).code === code.toLowerCase();
+            });
             if (idx === -1) return match;
             const meta = getStickerMeta(cityStickersPack[idx], idx);
             changed = true;
@@ -316,6 +324,27 @@ function mountStickerButtons() {
     }
 }
 
+// Главное: стикеры применяются синхронно сразу после каждой отрисовки ленты и чатов,
+// поэтому текст :madness: больше не мелькает перед картинкой.
+(function hookStickersToRenders() {
+    if (typeof renderPosts === 'function') {
+        const origRenderPostsStickers = renderPosts;
+        renderPosts = function () {
+            const res = origRenderPostsStickers.apply(this, arguments);
+            applyStickersToMessagesAndPosts();
+            return res;
+        };
+    }
+    if (typeof renderChats === 'function') {
+        const origRenderChatsStickers = renderChats;
+        renderChats = function () {
+            const res = origRenderChatsStickers.apply(this, arguments);
+            applyStickersToMessagesAndPosts();
+            return res;
+        };
+    }
+})();
+
 document.addEventListener('click', function () {
     closeStickerPicker();
     setTimeout(mountStickerButtons, 60);
@@ -323,8 +352,9 @@ document.addEventListener('click', function () {
 });
 
 mountStickerButtons();
+applyStickersToMessagesAndPosts();
 setTimeout(syncStickersFromCloud, 1200);
-setInterval(applyStickersToMessagesAndPosts, 1500);
+
 // Мгновенная кастомная подсказка с названием стикера при наведении
 (function initInstantStickerTooltip() {
     let tip = document.getElementById('cityStickerHoverTip');
