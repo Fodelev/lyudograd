@@ -58,6 +58,14 @@ function mergeCloudArrayWithLocal(cloudData, localData, baseData) {
     const cloudMap = new Map();
     cloud.forEach(function (item, idx) { cloudMap.set(stateItemKey(item, idx), item); });
 
+    // Удаляем из облачной копии то, что было в прошлой синхронизации, но удалено локально
+    baseMap.forEach(function (_, k) {
+        if (!localMap.has(k)) {
+            cloudMap.delete(k);
+        }
+    });
+
+    // Обновляем изменённые и добавляем новые локальные элементы
     localMap.forEach(function (item, k) {
         const localStr = JSON.stringify(item);
         const baseStr = baseMap.get(k);
@@ -79,6 +87,7 @@ function mergeCloudArrayWithLocal(cloudData, localData, baseData) {
     });
     return result;
 }
+
 function writeLocalState(storageKey, data) {
     isApplyingRemote = true;
     try {
@@ -212,8 +221,7 @@ function applyCloudStateRow(key, data, force) {
             chats = cloneJson(data);
             lastSyncedState['chats'] = cloneJson(data);
             writeLocalState('rp_chats', chats);
-            if (typeof renderChatsList === 'function') renderChatsList();
-            if (typeof renderActiveChat === 'function') renderActiveChat();
+            if (typeof renderChats === 'function') renderChats();
         }
     } else if (key === 'factions') {
         if (!force && statePushInFlight['factions']) return;
