@@ -76,10 +76,10 @@ function getActivePinnedPostId() {
 
 function buyCustomTitle() {
     if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы покупать титулы.')) return;
-    const inp = document.querySelector('#shop input[type="text"]');
-    const colInputs = document.querySelectorAll('#shop input[type="color"]');
+    const inp = document.getElementById('shopTitleTextInput');
+    const col = document.getElementById('shopTitleColorInput');
     const text = inp ? inp.value.trim() : '';
-    const color = colInputs[0] ? colInputs[0].value : '#a855f7';
+    const color = col ? col.value : '#a855f7';
 
     if (!text) { toast('Введите текст титула!', 'error'); return; }
     if (text.length > 22) { toast('Максимум 22 символа.', 'error'); return; }
@@ -94,13 +94,13 @@ function buyCustomTitle() {
     if (inp) inp.value = '';
     refreshShopWidgets();
     if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
     toast('🏷️ Титул «' + text + '» установлен в ваш паспорт!', 'success');
 }
 
 function buyAvatarFrame() {
     if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы покупать рамки.')) return;
-    const colInputs = document.querySelectorAll('#shop input[type="color"]');
-    const frameColorInp = colInputs.length > 1 ? colInputs[1] : colInputs[0];
+    const frameColorInp = document.getElementById('shopFrameColorInput');
     const color = frameColorInp ? frameColorInp.value : '#38bdf8';
 
     if (!spendGroshi(currentUser.name, SHOP_FRAME_PRICE, 'Покупка неоновой рамки аватара')) {
@@ -112,14 +112,18 @@ function buyAvatarFrame() {
     saveShopState();
     refreshShopWidgets();
     if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
     if (typeof updateTopAvatar === 'function') updateTopAvatar();
+    if (typeof renderProfile === 'function') {
+        const pp = document.getElementById('profile');
+        if (pp && pp.classList.contains('active')) renderProfile();
+    }
     toast('💫 Неоновая рамка аватара куплена и надета!', 'success');
 }
 
 function buyOrEquipAvatarFrame(frameId) {
     if (frameId && /^#[0-9a-fA-F]{6}$/.test(frameId)) {
-        const colInputs = document.querySelectorAll('#shop input[type="color"]');
-        const frameColorInp = colInputs.length > 1 ? colInputs[1] : colInputs[0];
+        const frameColorInp = document.getElementById('shopFrameColorInput');
         if (frameColorInp) frameColorInp.value = frameId;
     }
     buyAvatarFrame();
@@ -128,12 +132,13 @@ function buyOrEquipAvatarFrame(frameId) {
 function findShopPinSelect() {
     return document.getElementById('shopPinPostSelect') ||
         document.getElementById('pinPostSelect') ||
-        document.querySelector('#shop .shop-item-card:nth-child(3) select') ||
-        document.querySelector('#shop select');
+        document.querySelector('#shop .shop-item-card:nth-child(3) select');
 }
+
 function buyPinPost() { return buyPinnedPostSlot(); }
 function purchasePinnedPost() { return buyPinnedPostSlot(); }
 function buyPostPin() { return buyPinnedPostSlot(); }
+
 function buyPinnedPostSlot() {
     if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы закреплять посты.')) return;
     if (getActivePinnedPostId()) {
@@ -185,6 +190,32 @@ function buyNewspaperTheme() {
     refreshShopWidgets();
     toast('📰 Тема «Ведомости Людограда» куплена и активирована!', 'success');
 }
+
+function removeShopAttr(type) {
+    if (isGuestUser() || !currentUser || !currentUser.name) return;
+    const me = currentUser.name;
+    if (type === 'title') {
+        if (shopState.titles && shopState.titles[me]) {
+            delete shopState.titles[me];
+            toast('Титул снят.', 'info');
+        }
+    } else if (type === 'frame') {
+        if (shopState.frames && shopState.frames[me]) {
+            delete shopState.frames[me];
+            toast('Неоновая рамка снята.', 'info');
+        }
+    } else {
+        return;
+    }
+    saveShopState();
+    refreshShopWidgets();
+    if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
+    if (typeof updateTopAvatar === 'function') updateTopAvatar();
+    const pp = document.getElementById('profile');
+    if (pp && pp.classList.contains('active') && typeof renderProfile === 'function') renderProfile();
+}
+
 function injectNewspaperShopCard() {
     const grid = document.querySelector('#shop .shop-grid');
     if (!grid) return;
@@ -230,9 +261,14 @@ function refreshShopWidgets() {
     const me = (!isGuestUser() && currentUser) ? currentUser.name : '';
     const bal = (me && typeof getUserBalance === 'function') ? getUserBalance(me) : 0;
 
-    const topBalPill = document.querySelector('#shop .header-card .shop-price-tag, #shop .feed-header .shop-price-tag, #shop .header-card > div:last-child, #shop .header-card > span:last-child');
-    if (topBalPill && topBalPill.textContent.includes('Баланс')) {
-        topBalPill.textContent = 'Баланс: ' + bal + ' 🪙';
+    const balEl = document.getElementById('shopMyBalanceBadge');
+    if (balEl) {
+        balEl.textContent = (typeof formatGroshi === 'function') ? formatGroshi(bal) : (bal + ' 🪙');
+    } else {
+        const topBalPill = document.querySelector('#shop .header-card .econ-bal-pill, #shop .header-card > div:last-child');
+        if (topBalPill && topBalPill.textContent.includes('Баланс')) {
+            topBalPill.textContent = 'Баланс: ' + bal + ' 🪙';
+        }
     }
 
     const activeBar = document.querySelector('#shop .shop-active-bar');
@@ -249,6 +285,7 @@ function refreshShopWidgets() {
                     '</span>'
                 );
             }
+
             const fCol = getUserFrameColor(me);
             if (fCol) {
                 items.push(
@@ -258,6 +295,7 @@ function refreshShopWidgets() {
                     '</span>'
                 );
             }
+
             if (shopState.newspaperThemes && shopState.newspaperThemes[me]) {
                 items.push(
                     '<span class="faction-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;color:var(--gold);border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.14);">' +
@@ -266,6 +304,7 @@ function refreshShopWidgets() {
                 );
             }
         }
+
         if (items.length > 0) {
             activeBar.style.display = 'flex';
             activeBar.innerHTML = '<span class="muted-text" style="font-weight:700;">Ваши атрибуты:</span> ' + items.join(' ');
@@ -275,7 +314,7 @@ function refreshShopWidgets() {
         }
     }
 
-    const pinStatusBox = document.querySelector('#shop .shop-pin-status');
+    const pinStatusBox = document.getElementById('shopPinSlotStatus');
     if (pinStatusBox) {
         const activePinId = getActivePinnedPostId();
         if (activePinId && shopState.pinnedPost) {
@@ -288,8 +327,9 @@ function refreshShopWidgets() {
         }
     }
 
-    const sel = findShopPinSelect();
+    const sel = document.getElementById('shopPinPostSelect');
     if (sel) {
+        const prevSelected = sel.value;
         const myPosts = Array.isArray(posts)
             ? posts.filter(function (p) { return p && p.author === me && !p.isAnon; }).slice(0, 25)
             : [];
@@ -298,95 +338,13 @@ function refreshShopWidgets() {
             : myPosts.map(function (p) {
                 return '<option value="' + p.id + '">' + esc(String(p.text || 'Пост без текста').slice(0, 48)) + '</option>';
             }).join('');
-    }
-    const pinCard = Array.from(document.querySelectorAll('#shop .shop-item-card')).find(function (c) {
-        return c.textContent && c.textContent.includes('Закреп поста');
-    });
-    if (pinCard) {
-        const pinBtn = pinCard.querySelector('button');
-        if (pinBtn) pinBtn.onclick = buyPinnedPostSlot;
-    }
-    injectNewspaperShopCard();
-}
-
-function refreshShopWidgets() {
-    const me = (!isGuestUser() && currentUser) ? currentUser.name : '';
-    const bal = (me && typeof getUserBalance === 'function') ? getUserBalance(me) : 0;
-
-    const topBalPill = document.querySelector('#shop .header-card .shop-price-tag, #shop .feed-header .shop-price-tag, #shop .header-card > div:last-child, #shop .header-card > span:last-child');
-    if (topBalPill && topBalPill.textContent.includes('Баланс')) {
-        topBalPill.textContent = 'Баланс: ' + bal + ' 🪙';
-    }
-
-    const activeBar = document.querySelector('#shop .shop-active-bar');
-    if (activeBar) {
-        const items = [];
-        if (me) {
-            const tObj = shopState.titles[me];
-            if (tObj && tObj.text) {
-                const col = /^#[0-9a-fA-F]{3,8}$/.test(tObj.color || '') ? tObj.color : '#a855f7';
-                items.push(
-                    '<span class="faction-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;color:' + esc(col) + ';border-color:' + esc(col) + '88;background:' + esc(col) + '1a;">' +
-                        '🏷️ ' + esc(tObj.text) +
-                        '<button type="button" onclick="removeShopAttr(\'title\')" title="Снять титул" style="background:none;border:none;color:inherit;cursor:pointer;font-size:11px;padding:0 0 0 2px;opacity:.8;">✕</button>' +
-                    '</span>'
-                );
-            }
-
-            const fCol = getUserFrameColor(me);
-            if (fCol) {
-                items.push(
-                    '<span class="faction-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;color:' + esc(fCol) + ';border-color:' + esc(fCol) + '88;background:' + esc(fCol) + '1a;box-shadow:0 0 10px ' + esc(fCol) + '26;">' +
-                        '💫 Неоновая рамка' +
-                        '<button type="button" onclick="removeShopAttr(\'frame\')" title="Снять рамку" style="background:none;border:none;color:inherit;cursor:pointer;font-size:11px;padding:0 0 0 2px;opacity:.8;">✕</button>' +
-                    '</span>'
-                );
-            }
-
-            if (shopState.newspaperThemes && shopState.newspaperThemes[me]) {
-                items.push(
-                    '<span class="faction-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;color:var(--gold);border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.14);">' +
-                        '📰 Ведомости Людограда' +
-                    '</span>'
-                );
-            }
-        }
-
-        if (items.length > 0) {
-            activeBar.style.display = 'flex';
-            activeBar.innerHTML = '<span class="muted-text" style="font-weight:700;">Ваши атрибуты:</span> ' + items.join(' ');
-        } else {
-            activeBar.style.display = 'none';
-            activeBar.innerHTML = '';
+        if (prevSelected && myPosts.some(function (p) { return String(p.id) === String(prevSelected); })) {
+            sel.value = prevSelected;
         }
     }
 
-    const pinStatusBox = document.querySelector('#shop .shop-pin-status');
-    if (pinStatusBox) {
-        const activePinId = getActivePinnedPostId();
-        if (activePinId && shopState.pinnedPost) {
-            const leftMs = Math.max(0, Number(shopState.pinnedPost.expiresAt) - Date.now());
-            const hrs = Math.floor(leftMs / 3600000);
-            const mins = Math.floor((leftMs % 3600000) / 60000);
-            pinStatusBox.innerHTML = '⏳ Слот занят (<strong>' + esc(shopState.pinnedPost.author || 'житель') + '</strong>) · освободится через ' + hrs + ' ч. ' + mins + ' мин.';
-        } else {
-            pinStatusBox.innerHTML = '🟢 Слот свободен — ваш пост поднимется на самый верх!';
-        }
-    }
-
-    const myPosts = Array.isArray(posts)
-        ? posts.filter(function (p) { return p && p.author === me && !p.isAnon; }).slice(0, 25)
-        : [];
-    const optionsHTML = myPosts.length === 0
-        ? '<option value="">Нет доступных постов</option>'
-        : myPosts.map(function (p) {
-            return '<option value="' + p.id + '">' + esc(String(p.text || 'Пост без текста').slice(0, 48)) + '</option>';
-        }).join('');
-
-    const selects = document.querySelectorAll('#shop select');
-    if (selects.length > 0) {
-        selects[selects.length - 1].innerHTML = optionsHTML;
-    }
+    const pinBtn = document.getElementById('shopBuyPinBtn');
+    if (pinBtn) pinBtn.onclick = buyPinnedPostSlot;
 
     injectNewspaperShopCard();
 }
@@ -443,23 +401,37 @@ function refreshShopWidgets() {
         const origPosts = renderPosts;
         renderPosts = function () {
             const activePin = getActivePinnedPost();
+            let backupOrder = null;
+
             if (activePin && Array.isArray(posts)) {
                 const idx = posts.findIndex(function (p) { return p && Number(p.id) === Number(activePin.postId); });
                 if (idx > 0) {
+                    backupOrder = posts.slice();
                     const pinnedObj = posts.splice(idx, 1)[0];
                     posts.unshift(pinnedObj);
                 }
             }
-            origPosts();
+
+            try {
+                origPosts();
+            } finally {
+                if (backupOrder) {
+                    posts.splice(0, posts.length, ...backupOrder);
+                }
+            }
+
             if (activePin) {
                 const container = document.getElementById('postsContainer');
-                const firstCard = container ? container.querySelector('.post-card') : null;
-                if (firstCard && !firstCard.querySelector('.shop-pin-banner')) {
-                    firstCard.classList.add('shop-pinned-post-card');
+                const commentBtn = container
+                    ? container.querySelector('[onclick*="toggleComments(' + activePin.postId + ')"]')
+                    : null;
+                const card = commentBtn ? commentBtn.closest('.post-card') : null;
+                if (card && !card.querySelector('.shop-pin-banner')) {
+                    card.classList.add('shop-pinned-post-card');
                     const banner = document.createElement('div');
                     banner.className = 'shop-pin-banner';
                     banner.textContent = '📌 Закреплено жителем ' + (activePin.author || '') + ' · Городская Лавка';
-                    firstCard.insertBefore(banner, firstCard.firstChild);
+                    card.insertBefore(banner, card.firstChild);
                 }
             }
         };

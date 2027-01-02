@@ -275,7 +275,7 @@ function renderCityStickersGrid() {
 
 function applyStickersToMessagesAndPosts() {
     if (cityStickersPack.length === 0) return;
-    document.querySelectorAll('.post-text, .chat-msg-text, .chat-bubble').forEach(function (el) {
+    document.querySelectorAll('.post-text, .msg-text, .chat-bubble, .comment-text').forEach(function (el) {
         let html = el.innerHTML;
         let changed = false;
 

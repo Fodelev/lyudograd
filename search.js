@@ -70,10 +70,6 @@ function mountCitySearchBar() {
     box.appendChild(inp);
     box.appendChild(clearBtn);
     box.appendChild(dd);
-    box.appendChild(dd);
-
-    // Ставим поиск в одну строку с колокольчиком и профилем, выровняв по левому краю контента
-    box.appendChild(dd);
 
     topWrap.style.left = '276px';
     topWrap.style.right = '24px';
@@ -113,12 +109,11 @@ function jumpToSearchResult(type, idOrName) {
     if (dd) dd.classList.remove('open');
 
     if (type === 'user') {
-        if (typeof openUserProfile === 'function') openUserProfile(idOrName);
-        else if (typeof switchTab === 'function') switchTab('profile');
+        if (typeof openUserProfile === 'function') openUserProfile(String(idOrName));
     } else if (type === 'faction') {
-        if (typeof switchTab === 'function') switchTab('factions');
+        if (typeof openTab === 'function') openTab('factions');
     } else if (type === 'post') {
-        if (typeof switchTab === 'function') switchTab('feed');
+        if (typeof openTab === 'function') openTab('feed');
         setTimeout(function () {
             const btn = document.querySelector('#postsContainer [onclick*="toggleComments(' + idOrName + ')"]');
             const card = btn ? btn.closest('.post-card') : null;
@@ -127,7 +122,7 @@ function jumpToSearchResult(type, idOrName) {
                 card.style.outline = '2px solid var(--accent)';
                 setTimeout(function () { card.style.outline = ''; }, 2000);
             }
-        }, 120);
+        }, 150);
     }
 }
 

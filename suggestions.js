@@ -46,14 +46,14 @@ function toggleSuggestionCreator(show) {
 
 function setSuggestionFilter(status, btnEl) {
     currentStatusFilter = status;
-    document.querySelectorAll('.sug-filter-btn').forEach(function (b) { b.classList.remove('active'); });
+    document.querySelectorAll('#suggestions .sug-filter-btn').forEach(function (b) { b.classList.remove('active'); });
     if (btnEl) btnEl.classList.add('active');
     renderSuggestions();
 }
 
 function setSuggestionOwnerFilter(onlyMine, btnEl) {
     onlyMySuggestions = Boolean(onlyMine);
-    document.querySelectorAll('.sug-owner-btn').forEach(function (b) { b.classList.remove('active'); });
+    document.querySelectorAll('#suggestions .sug-owner-btn').forEach(function (b) { b.classList.remove('active'); });
     if (btnEl) btnEl.classList.add('active');
     renderSuggestions();
 }

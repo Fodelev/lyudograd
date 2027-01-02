@@ -14,6 +14,8 @@ function saveContractsList() {
 
 function createCityContract() {
     if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы создавать контракты.')) return;
+    if (!canUserWrite()) return;
+
     const titleInp = document.getElementById('contractTitleInput');
     const descInp = document.getElementById('contractDescInput');
     const rewardInp = document.getElementById('contractRewardInput');
@@ -48,6 +50,7 @@ function createCityContract() {
 
     saveContractsList();
     if (typeof refreshShopWidgets === 'function') refreshShopWidgets();
+    else if (typeof refreshBlackMarketUI === 'function') refreshBlackMarketUI();
     if (typeof pushCityNews === 'function') {
         pushCityNews('📋', 'БИРЖА: ' + currentUser.name + ' выставил(а) контракт «' + title + '» на ' + reward + ' 🪙!');
     }
@@ -56,6 +59,7 @@ function createCityContract() {
 
 function takeCityContract(contractId) {
     if (!requireAuthForAction('🔐 Войдите в паспорт, чтобы брать заказы.')) return;
+    if (!canUserWrite()) return;
     const c = contractsList.find(function (x) { return x && Number(x.id) === Number(contractId); });
     if (!c || c.status !== 'open') return;
     if (c.client === currentUser.name) {
@@ -89,7 +93,9 @@ function completeCityContract(contractId) {
     if (!requireAuthForAction('🔐 Войдите в паспорт.')) return;
     const c = contractsList.find(function (x) { return x && Number(x.id) === Number(contractId); });
     if (!c || c.status !== 'in_progress' || !c.worker) return;
-    if (c.client !== currentUser.name && !(typeof isDeveloperUser === 'function' && isDeveloperUser())) {
+
+    const isDeveloper = (typeof isDev === 'function' && isDev());
+    if (c.client !== currentUser.name && !isDeveloper) {
         toast('Подтвердить выполнение может только заказчик!', 'error');
         return;
     }
@@ -106,16 +112,20 @@ function completeCityContract(contractId) {
 
     saveContractsList();
     if (typeof refreshShopWidgets === 'function') refreshShopWidgets();
+    else if (typeof refreshBlackMarketUI === 'function') refreshBlackMarketUI();
     if (typeof pushCityNews === 'function') {
         pushCityNews('✅', 'СДЕЛКА ЗАКРЫТА: ' + c.worker + ' выполнил(а) контракт «' + c.title + '» за ' + c.reward + ' 🪙!');
     }
     toast('✅ Работа принята! ' + c.reward + ' 🪙 переведены исполнителю ' + c.worker + '.', 'success');
 }
+
 function cancelCityContract(contractId) {
     if (!requireAuthForAction('🔐 Войдите в паспорт.')) return;
     const c = contractsList.find(function (x) { return x && Number(x.id) === Number(contractId); });
     if (!c || c.status !== 'open') return;
-    if (c.client !== currentUser.name && !(typeof isDeveloperUser === 'function' && isDeveloperUser())) return;
+
+    const isDeveloper = (typeof isDev === 'function' && isDev());
+    if (c.client !== currentUser.name && !isDeveloper) return;
 
     c.status = 'cancelled';
     if (typeof grantGroshi === 'function') {
@@ -123,6 +133,7 @@ function cancelCityContract(contractId) {
     }
     saveContractsList();
     if (typeof refreshShopWidgets === 'function') refreshShopWidgets();
+    else if (typeof refreshBlackMarketUI === 'function') refreshBlackMarketUI();
     toast('↩️ Контракт отменён, ' + c.reward + ' 🪙 возвращены в кошелёк.', 'info');
 }
 
@@ -146,13 +157,14 @@ function adminDeleteCityContract(contractId) {
     contractsList.splice(idx, 1);
     saveContractsList();
     if (typeof refreshShopWidgets === 'function') refreshShopWidgets();
+    else if (typeof refreshBlackMarketUI === 'function') refreshBlackMarketUI();
     toast('🗑 Лот удалён с Биржи.', 'info');
 }
 
 function formatContractUserLink(userName) {
     if (!userName) return '';
     const nickHtml = typeof renderNickHTML === 'function' ? renderNickHTML(userName) : ('<strong>' + esc(userName) + '</strong>');
-    return '<span onclick="if(typeof openUserPassport===\'function\')openUserPassport(\'' + esc(userName).replace(/'/g, "\\'") + '\')" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;" title="Открыть паспорт">' + nickHtml + '</span>';
+    return '<span onclick="if(typeof openUserProfile===\'function\')openUserProfile(\'' + attrStr(userName) + '\')" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;" title="Открыть паспорт">' + nickHtml + '</span>';
 }
 
 function disputeCityContract(contractId) {
@@ -163,15 +175,19 @@ function disputeCityContract(contractId) {
     const opponent = c.client === currentUser.name ? c.worker : c.client;
     if (typeof openTab === 'function') openTab('court');
     setTimeout(function () {
-        if (typeof openCourtModal === 'function') openCourtModal('newSuitModal');
-        const accSel = document.getElementById('suitAccusedSelect');
-        const descInp = document.getElementById('suitDescriptionInput');
-        const fineInp = document.getElementById('suitDesiredFineInput');
-        if (accSel && opponent) accSel.value = opponent;
+        if (typeof openSubmitClaimModal === 'function') openSubmitClaimModal();
+        const accSel = document.getElementById('claimAccusedSelect');
+        const descInp = document.getElementById('claimDescInput');
+        const fineInp = document.getElementById('claimFineInput');
+        if (accSel && opponent) {
+            const hasOpt = Array.from(accSel.options).some(function (o) { return o.value === opponent; });
+            if (hasOpt) accSel.value = opponent;
+        }
         if (descInp) descInp.value = 'Спор по контракту Биржи «' + c.title + '» (замороженный резерв: ' + c.reward + ' 🪙). Прошу суд рассмотреть исполнение обязательств.';
         if (fineInp) fineInp.value = String(c.reward);
-    }, 100);
+    }, 150);
 }
+
 function renderContractsBoard(container) {
     const wrap = container || document.getElementById('shopContractsWrap');
     if (!wrap) return;

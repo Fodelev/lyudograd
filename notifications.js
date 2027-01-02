@@ -92,15 +92,18 @@ function openNotificationTarget(notifId, tabName) {
     const notif = notifications.find(function (n) { return n && n.id === notifId; });
     const tab = tabName || (notif && notif.tab) || 'feed';
 
-    if (tab === 'profile' && notif && notif.actor && usersRegistry[notif.actor]) {
-        if (typeof openUserProfile === 'function') openUserProfile(notif.actor);
+    if (tab === 'profile') {
+        if (notif && notif.actor && usersRegistry[notif.actor] && typeof openUserProfile === 'function') {
+            openUserProfile(notif.actor);
+        } else if (typeof openProfilePage === 'function') {
+            openProfilePage();
+        }
         return;
     }
 
     if (typeof openTab === 'function') {
-        if (tab === 'chats') openTab('chats');
-        else if (tab === 'suggestions') openTab('suggestions');
-        else openTab('feed');
+        const known = ['feed', 'chats', 'factions', 'suggestions', 'economy', 'shop', 'court', 'adminPanel'];
+        openTab(known.includes(tab) ? tab : 'feed');
     }
 }
 

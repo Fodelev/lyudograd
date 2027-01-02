@@ -230,6 +230,18 @@ function ensureUpravaFaction() {
 
     if (normalizeDuplicateUpravas(uprava)) changed = true;
 
+    // Авто-чистка: если кто-то до обновы перешёл в чужую партию, расформировываем его старую
+    factions.slice().forEach(function (f) {
+        if (!f || isUpravaRef(f) || !Array.isArray(f.members)) return;
+        f.members.forEach(function (memberName) {
+            if (memberName && memberName !== f.leader) {
+                if (enforceSingleFactionOwnershipForUser(memberName, f.id)) {
+                    changed = true;
+                }
+            }
+        });
+    });
+
     if (changed) {
         localStorage.setItem('rp_factions', JSON.stringify(factions));
         if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
@@ -357,6 +369,36 @@ function saveFaction() {
     toast(wasEdit ? 'Движение обновлено.' : 'Движение создано.', 'success');
 }
 
+function cleanupDisbandedFactionRefs(disbandedId) {
+    if (!Array.isArray(factions)) return;
+    factions.forEach(function (f) {
+        if (!f) return;
+        if (Array.isArray(f.allies)) {
+            f.allies = f.allies.filter(function (id) { return String(id) !== String(disbandedId); });
+        }
+        if (Array.isArray(f.enemies)) {
+            f.enemies = f.enemies.filter(function (id) { return String(id) !== String(disbandedId); });
+        }
+    });
+}
+
+function enforceSingleFactionOwnershipForUser(userName, keepFactionId) {
+    if (!userName || userName === UPRAVA_NAME || !Array.isArray(factions)) return false;
+    const ownedList = factions.filter(function (f) {
+        return f && !isUpravaRef(f) && f.leader === userName && String(f.id) !== String(keepFactionId || '');
+    });
+    if (ownedList.length === 0) return false;
+
+    ownedList.forEach(function (oldF) {
+        factions = factions.filter(function (x) { return x && x.id !== oldF.id; });
+        cleanupDisbandedFactionRefs(oldF.id);
+        if (typeof pushCityNews === 'function') {
+            pushCityNews('🚩', 'РАСПУСК: движение «' + oldF.name + '» расформировано после перехода лидера ' + userName + ' в другую партию!');
+        }
+    });
+    return true;
+}
+
 // ---------- ВСТУПЛЕНИЕ / ВЫХОД ----------
 function joinFaction(factionId) {
     const target = factions.find(function (f) { return String(f.id) === String(factionId); });
@@ -364,12 +406,12 @@ function joinFaction(factionId) {
     if (!canUserWrite()) return;
 
     const myOwned = factions.find(function (f) {
-        return f && f.leader === currentUser.name && String(f.id) !== String(factionId);
+        return f && !isUpravaRef(f) && f.leader === currentUser.name && String(f.id) !== String(factionId);
     });
     if (myOwned) {
-        const ok = confirm('Точно вступить? Ваше движение «' + myOwned.name + '» будет расформировано!');
+        const ok = confirm('Точно вступить в «' + target.name + '»? Ваше движение «' + myOwned.name + '» будет расформировано!');
         if (!ok) return;
-        factions = factions.filter(function (f) { return f.id !== myOwned.id; });
+        enforceSingleFactionOwnershipForUser(currentUser.name, factionId);
     }
 
     factions.forEach(function (f) {
@@ -386,6 +428,7 @@ function joinFaction(factionId) {
     toast('Ты вступил(а) в движение «' + target.name + '».', 'success');
 }
 
+
 function leaveFaction(factionId) {
     const target = factions.find(function (f) { return String(f.id) === String(factionId); });
     if (!target || isUpravaRef(target)) return;
@@ -394,6 +437,7 @@ function leaveFaction(factionId) {
         const ok = confirm('Ты лидер этого движения. Выход приведёт к его полному расформированию. Точно выйти?');
         if (!ok) return;
         factions = factions.filter(function (f) { return f.id !== target.id; });
+        cleanupDisbandedFactionRefs(target.id);
     } else {
         target.members = (target.members || []).filter(function (m) { return m !== currentUser.name; });
     }
@@ -409,6 +453,7 @@ function adminDeleteFaction(factionId) {
     if (!confirm('Удалить движение «' + f.name + '» без возможности восстановления?')) return;
 
     factions = factions.filter(function (x) { return String(x.id) !== String(factionId); });
+    cleanupDisbandedFactionRefs(factionId);
     if (typeof addAdminLog === 'function') {
         addAdminLog('🚩 Удаление движения', '#f87171',
             'Модератор <strong>' + esc(currentUser.name) + '</strong> расформировал движение <strong>' + esc(f.name) + '</strong>.');
@@ -555,6 +600,16 @@ function renderFactions() {
 }
 
 function saveAndRenderFactions() {
+    if (Array.isArray(factions)) {
+        factions.forEach(function (f) {
+            if (!f || isUpravaRef(f) || !Array.isArray(f.members)) return;
+            f.members.forEach(function (memberName) {
+                if (memberName && memberName !== f.leader) {
+                    enforceSingleFactionOwnershipForUser(memberName, f.id);
+                }
+            });
+        });
+    }
     localStorage.setItem('rp_factions', JSON.stringify(factions));
     if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
     renderFactions();
@@ -562,6 +617,7 @@ function saveAndRenderFactions() {
     const profilePage = document.getElementById('profile');
     if (profilePage && profilePage.classList.contains('active') && typeof renderProfile === 'function') renderProfile();
 }
+
 
 // ---------- СТАРТ ----------
 ensureUpravaFaction();
@@ -757,15 +813,16 @@ function closeFactionDiplomacyModal() {
 }
 
 function setFactionRelation(sourceId, targetId, relationType) {
-    const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === sourceId; }) : null;
+    const f = Array.isArray(factions)
+        ? factions.find(function (x) { return x && String(x.id) === String(sourceId); })
+        : null;
     if (!f) return;
 
     if (!Array.isArray(f.allies)) f.allies = [];
     if (!Array.isArray(f.enemies)) f.enemies = [];
 
-    // Сначала убираем из обоих списков
-    f.allies = f.allies.filter(function (id) { return id !== targetId; });
-    f.enemies = f.enemies.filter(function (id) { return id !== targetId; });
+    f.allies = f.allies.filter(function (id) { return String(id) !== String(targetId); });
+    f.enemies = f.enemies.filter(function (id) { return String(id) !== String(targetId); });
 
     if (relationType === 'ally') {
         f.allies.push(targetId);
@@ -773,12 +830,8 @@ function setFactionRelation(sourceId, targetId, relationType) {
         f.enemies.push(targetId);
     }
 
-    if (typeof saveFactions === 'function') {
-        saveFactions();
-    } else {
-        localStorage.setItem('rp_factions', JSON.stringify(factions));
-        if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
-    }
+    localStorage.setItem('rp_factions', JSON.stringify(factions));
+    if (typeof pushStateToCloud === 'function') pushStateToCloud('factions', factions);
 
     renderFactionDiplomacyList();
     if (typeof renderFactions === 'function') renderFactions();
@@ -788,14 +841,14 @@ function renderFactionDiplomacyList() {
     const listEl = document.getElementById('diplomacyRelationsList');
     if (!listEl || !editingDiplomacyFactionId || !Array.isArray(factions)) return;
 
-    const source = factions.find(function (x) { return x && x.id === editingDiplomacyFactionId; });
+    const source = factions.find(function (x) { return x && String(x.id) === String(editingDiplomacyFactionId); });
     if (!source) return;
 
     const allies = Array.isArray(source.allies) ? source.allies : [];
     const enemies = Array.isArray(source.enemies) ? source.enemies : [];
 
     const others = factions.filter(function (x) {
-        if (!x || x.id === source.id || x.isSystem) return false;
+        if (!x || String(x.id) === String(source.id) || x.isSystem) return false;
         const n = x.name || x.title;
         return Boolean(n && n !== 'Управа Людограда');
     });
@@ -808,16 +861,18 @@ function renderFactionDiplomacyList() {
     listEl.innerHTML = others.map(function (other) {
         const oName = other.name || other.title || 'Движение';
         const oCol = /^#[0-9a-fA-F]{3,8}$/.test(other.color || '') ? other.color : '#5b7cfa';
-        const isAlly = allies.includes(other.id);
-        const isEnemy = enemies.includes(other.id);
+        const isAlly = allies.some(function (id) { return String(id) === String(other.id); });
+        const isEnemy = enemies.some(function (id) { return String(id) === String(other.id); });
         const isNeutral = !isAlly && !isEnemy;
+        const srcArg = factionIdArg(source.id);
+        const othArg = factionIdArg(other.id);
 
         return '<div class="diplomacy-target-row">' +
             '<span class="faction-badge" style="color:' + esc(oCol) + ';border-color:' + esc(oCol) + '66;">🚩 ' + esc(oName) + '</span>' +
             '<div class="diplomacy-btn-group">' +
-                '<button type="button" class="diplo-choice-btn' + (isNeutral ? ' active-neutral' : '') + '" onclick="setFactionRelation(' + source.id + ', ' + other.id + ', \'neutral\')" title="Нейтралитет">⚪</button>' +
-                '<button type="button" class="diplo-choice-btn' + (isAlly ? ' active-ally' : '') + '" onclick="setFactionRelation(' + source.id + ', ' + other.id + ', \'ally\')" title="Союзник">🤝 Союз</button>' +
-                '<button type="button" class="diplo-choice-btn' + (isEnemy ? ' active-enemy' : '') + '" onclick="setFactionRelation(' + source.id + ', ' + other.id + ', \'enemy\')" title="Враг">⚔️ Враг</button>' +
+                '<button type="button" class="diplo-choice-btn' + (isNeutral ? ' active-neutral' : '') + '" onclick="setFactionRelation(' + srcArg + ', ' + othArg + ', \'neutral\')" title="Нейтралитет">⚪</button>' +
+                '<button type="button" class="diplo-choice-btn' + (isAlly ? ' active-ally' : '') + '" onclick="setFactionRelation(' + srcArg + ', ' + othArg + ', \'ally\')" title="Союзник">🤝 Союз</button>' +
+                '<button type="button" class="diplo-choice-btn' + (isEnemy ? ' active-enemy' : '') + '" onclick="setFactionRelation(' + srcArg + ', ' + othArg + ', \'enemy\')" title="Враг">⚔️ Враг</button>' +
             '</div>' +
         '</div>';
     }).join('');

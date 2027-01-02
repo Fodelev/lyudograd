@@ -745,7 +745,11 @@ function setFeedSortMode(mode, btnEl) {
 function getPostHeatScore(p) {
     if (!p) return 0;
     let reactionsSum = 0;
-    if (p.reactions && typeof p.reactions === 'object') {
+    if (p.userReactions && typeof p.userReactions === 'object') {
+        Object.values(p.userReactions).forEach(function (em) {
+            if (em) reactionsSum += 1;
+        });
+    } else if (p.reactions && typeof p.reactions === 'object') {
         Object.values(p.reactions).forEach(function (arr) {
             if (Array.isArray(arr)) reactionsSum += arr.length;
         });
@@ -979,13 +983,13 @@ function refreshPostAsFactionSelect() {
 }
 
 // Обновляем список доступных движений при открытии формы поста
-if (typeof togglePostCreator === 'function') {
-    const origToggleCreatorFaction = togglePostCreator;
-    togglePostCreator = function (forceState) {
+if (typeof toggleCreator === 'function') {
+    const origToggleCreatorFaction = toggleCreator;
+    toggleCreator = function (forceState) {
         origToggleCreatorFaction(forceState);
-refreshPostAsFactionSelect();
-setTimeout(refreshPostAsFactionSelect, 300);
-setTimeout(refreshPostAsFactionSelect, 1200);
+        refreshPostAsFactionSelect();
+        setTimeout(refreshPostAsFactionSelect, 300);
+        setTimeout(refreshPostAsFactionSelect, 1200);
     };
 }
 
@@ -1053,7 +1057,7 @@ if (typeof renderPosts === 'function') {
 
             card.style.borderColor = fColor + '66';
 
-            const authorInfo = card.querySelector('.post-author-info');
+            const authorInfo = card.querySelector('.author-info');
             if (authorInfo) {
                 const avHTML = fAvatar
                     ? '<div class="faction-emblem-circle" style="width:36px;height:36px;border-color:' + esc(fColor) + ';box-shadow:0 0 10px ' + esc(fColor) + '55;"><img src="' + esc(fAvatar) + '" alt=""></div>'

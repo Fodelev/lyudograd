@@ -230,6 +230,8 @@ function normalizeUser(u, fallbackName) {
         strikeInfo: src.strikeInfo || null
     };
     if (src.id) out.id = src.id;
+    if (src.dailyQuests && typeof src.dailyQuests === 'object') out.dailyQuests = src.dailyQuests;
+    if (src.questBonusOv !== undefined) out.questBonusOv = Number(src.questBonusOv) || 0;
     return out;
 }
 
@@ -389,6 +391,7 @@ document.addEventListener('click', function () {
 document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     document.querySelectorAll('.modal-overlay.open').forEach(function (m) { m.classList.remove('open'); });
+    if (typeof closePolicyModal === 'function') closePolicyModal();
     const pd = document.getElementById('topProfileDropdown');
     if (pd) pd.classList.remove('open');
     const gm = document.getElementById('godActionsDropdown');
@@ -754,6 +757,42 @@ function getPostsSafe() {
     return safeParse(localStorage.getItem('rp_posts')) || [];
 }
 
+const INFLUENCE_RANKS = [
+    { min: 0, title: '🌱 Новоприбывший', color: '#9ca3af' },
+    { min: 25, title: '🏙️ Обыватель площади', color: '#60a5fa' },
+    { min: 75, title: '🗣️ Голос улицы', color: '#34d399' },
+    { min: 180, title: '🔥 Активист Людограда', color: '#fbbf24' },
+    { min: 350, title: '🏛️ Почётный гражданин', color: '#c084fc' },
+    { min: 700, title: '👑 Легенда безумия', color: '#f87171' }
+];
+
+function getInfluenceRankState(points) {
+    let currentRank = INFLUENCE_RANKS[0];
+    let nextRank = null;
+    for (let i = 0; i < INFLUENCE_RANKS.length; i++) {
+        if (points >= INFLUENCE_RANKS[i].min) {
+            currentRank = INFLUENCE_RANKS[i];
+            nextRank = INFLUENCE_RANKS[i + 1] || null;
+        }
+    }
+
+    let progressPercent = 100;
+    let nextLabel = 'Максимальный статус в городе';
+    if (nextRank) {
+        const span = nextRank.min - currentRank.min;
+        const gained = points - currentRank.min;
+        progressPercent = Math.min(100, Math.max(4, Math.round((gained / span) * 100)));
+        nextLabel = 'До звания «' + nextRank.title.replace(/^[^\s]+\s/, '') + '»: ' + (nextRank.min - points) + ' ОВ';
+    }
+
+    return {
+        currentRank: currentRank,
+        nextRank: nextRank,
+        progressPercent: progressPercent,
+        nextLabel: nextLabel
+    };
+}
+
 function calculateUserInfluence(userName) {
     let points = 0;
     const stats = { posts: 0, comments: 0, messages: 0, reactions: 0, suggestions: 0 };
@@ -804,34 +843,7 @@ function calculateUserInfluence(userName) {
         });
     }
 
-    const ranks = [
-        { min: 0, title: '🌱 Новоприбывший', color: '#9ca3af' },
-        { min: 25, title: '🏙️ Обыватель площади', color: '#60a5fa' },
-        { min: 75, title: '🗣️ Голос улицы', color: '#34d399' },
-        { min: 180, title: '🔥 Активист Людограда', color: '#fbbf24' },
-        { min: 350, title: '🏛️ Почётный гражданин', color: '#c084fc' },
-        { min: 700, title: '👑 Легенда безумия', color: '#f87171' }
-    ];
-
-    let currentRank = ranks[0];
-    let nextRank = null;
-    for (let i = 0; i < ranks.length; i++) {
-        if (points >= ranks[i].min) {
-            currentRank = ranks[i];
-            nextRank = ranks[i + 1] || null;
-        }
-    }
-
-    let progressPercent = 100;
-    let nextLabel = 'Максимальный статус в городе';
-    if (nextRank) {
-        const span = nextRank.min - currentRank.min;
-        const gained = points - currentRank.min;
-        progressPercent = Math.min(100, Math.max(4, Math.round((gained / span) * 100)));
-        nextLabel = 'До звания «' + nextRank.title.replace(/^[^\s]+\s/, '') + '»: ' + (nextRank.min - points) + ' ОВ';
-    }
-
-    return { points: points, stats: stats, currentRank: currentRank, nextRank: nextRank, progressPercent: progressPercent, nextLabel: nextLabel };
+    return Object.assign({ points: points, stats: stats }, getInfluenceRankState(points));
 }
 
 function renderInfluenceBlock(userName) {
@@ -852,7 +864,6 @@ function renderInfluenceBlock(userName) {
             ' • 💬 ' + (inf.stats.comments + inf.stats.messages) + ' • ❤️ ' + inf.stats.reactions + '</span>' +
         '</div>';
 }
-
 // ---------- ДОСТИЖЕНИЯ ----------
 function getUserAchievements(userName) {
     const userObj = usersRegistry[userName] || {};
@@ -1473,13 +1484,14 @@ function executeProfileReset(mode) {
 
     usersRegistry[finalName] = normalizeUser(targetObj, finalName);
 
-    if (finalName === currentUser.name) {
-        currentUser = normalizeUser(usersRegistry[finalName], finalName);
+    if (currentUser && currentUser.name === oldName) {
+        currentUser = normalizeUser(Object.assign({}, currentUser, usersRegistry[finalName]), finalName);
         localStorage.setItem('rp_current_user', JSON.stringify(currentUser));
     }
 
     persistUser(finalName);
-        if ((mode === 'avatar' || mode === 'all') && typeof pushProfileImagesToCloud === 'function') {
+
+    if ((mode === 'avatar' || mode === 'all') && typeof pushProfileImagesToCloud === 'function') {
         pushProfileImagesToCloud(usersRegistry[finalName]);
     }
 
@@ -1589,12 +1601,18 @@ function handleImageUpload(input, type) {
 function renameAuthorEverywhere(oldName, newName) {
     if (!oldName || !newName || oldName === newName) return;
 
+    const saveRenamedStore = function (storageKey, cloudKey, data) {
+        try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch (e) {}
+        if (typeof pushStateToCloud === 'function') pushStateToCloud(cloudKey, data);
+    };
+
     // Посты
     if (typeof posts !== 'undefined' && Array.isArray(posts)) {
         let changed = false;
         posts.forEach(function (p) {
             if (!p) return;
             if (p.author === oldName) { p.author = newName; changed = true; }
+            if (p.realAuthor === oldName) { p.realAuthor = newName; changed = true; }
             if (p.userReactions && p.userReactions[oldName]) {
                 p.userReactions[newName] = p.userReactions[oldName];
                 delete p.userReactions[oldName];
@@ -1603,6 +1621,14 @@ function renameAuthorEverywhere(oldName, newName) {
             if (Array.isArray(p.comments)) {
                 p.comments.forEach(function (c) {
                     if (c && c.author === oldName) { c.author = newName; changed = true; }
+                });
+            }
+            if (p.poll && Array.isArray(p.poll.options)) {
+                p.poll.options.forEach(function (opt) {
+                    if (opt && Array.isArray(opt.voters) && opt.voters.includes(oldName)) {
+                        opt.voters = opt.voters.map(function (v) { return v === oldName ? newName : v; });
+                        changed = true;
+                    }
                 });
             }
         });
@@ -1654,6 +1680,16 @@ function renameAuthorEverywhere(oldName, newName) {
                 f.members = f.members.map(function (m) { return m === oldName ? newName : m; });
                 changed = true;
             }
+            if (Array.isArray(f.joinRequests)) {
+                f.joinRequests.forEach(function (r) {
+                    if (r && r.user === oldName) { r.user = newName; changed = true; }
+                });
+            }
+            if (f.memberRoles && f.memberRoles[oldName]) {
+                f.memberRoles[newName] = f.memberRoles[oldName];
+                delete f.memberRoles[oldName];
+                changed = true;
+            }
         });
         if (changed) localStorage.setItem('rp_factions', JSON.stringify(factions));
     }
@@ -1681,7 +1717,7 @@ function renameAuthorEverywhere(oldName, newName) {
             if (e.owner === oldName) { e.owner = newName; changed = true; }
             if (e.author === oldName) { e.author = newName; changed = true; }
         });
-        if (changed) localStorage.setItem('rp_guestbook', JSON.stringify(guestbookEntries));
+        if (changed) saveRenamedStore('rp_guestbook', 'guestbook', guestbookEntries);
     }
 
     // Жалобы
@@ -1692,7 +1728,7 @@ function renameAuthorEverywhere(oldName, newName) {
             if (r.reporter === oldName) { r.reporter = newName; changed = true; }
             if (r.postAuthor === oldName) { r.postAuthor = newName; changed = true; }
         });
-        if (changed) localStorage.setItem('rp_reports', JSON.stringify(reports));
+        if (changed) saveRenamedStore('rp_reports', 'reports', reports);
     }
 
     // Уведомления
@@ -1703,7 +1739,156 @@ function renameAuthorEverywhere(oldName, newName) {
             if (n.targetUser === oldName) { n.targetUser = newName; changed = true; }
             if (n.actor === oldName) { n.actor = newName; changed = true; }
         });
-        if (changed) localStorage.setItem('rp_notifications', JSON.stringify(notifications));
+        if (changed) saveRenamedStore('rp_notifications', 'notifications', notifications);
+    }
+
+    // Экономика
+    if (typeof economyState !== 'undefined' && economyState) {
+        let changed = false;
+        if (economyState.balances && economyState.balances[oldName] !== undefined) {
+            economyState.balances[newName] = economyState.balances[oldName];
+            delete economyState.balances[oldName];
+            changed = true;
+        }
+        if (economyState.daily && economyState.daily[oldName] !== undefined) {
+            economyState.daily[newName] = economyState.daily[oldName];
+            delete economyState.daily[oldName];
+            changed = true;
+        }
+        if (Array.isArray(economyState.tx)) {
+            economyState.tx.forEach(function (t) {
+                if (!t) return;
+                if (t.from === oldName) { t.from = newName; changed = true; }
+                if (t.to === oldName) { t.to = newName; changed = true; }
+            });
+        }
+        if (changed) saveRenamedStore('rp_economy', 'economy', economyState);
+    }
+
+    // Магазин
+    if (typeof shopState !== 'undefined' && shopState) {
+        let changed = false;
+        ['titles', 'frames', 'newspaperThemes'].forEach(function (field) {
+            if (shopState[field] && shopState[field][oldName] !== undefined) {
+                shopState[field][newName] = shopState[field][oldName];
+                delete shopState[field][oldName];
+                changed = true;
+            }
+        });
+        if (changed) saveRenamedStore('rp_shop', 'shop', shopState);
+    }
+
+    // Карма
+    if (typeof karmaVotesState !== 'undefined' && karmaVotesState) {
+        let changed = false;
+        if (karmaVotesState[oldName]) {
+            karmaVotesState[newName] = karmaVotesState[oldName];
+            delete karmaVotesState[oldName];
+            changed = true;
+        }
+        Object.keys(karmaVotesState).forEach(function (targetKey) {
+            const map = karmaVotesState[targetKey];
+            if (map && typeof map === 'object' && map[oldName] !== undefined) {
+                map[newName] = map[oldName];
+                delete map[oldName];
+                changed = true;
+            }
+        });
+        if (changed) saveRenamedStore('rp_karma', 'karma', karmaVotesState);
+    }
+
+    // Чёрный рынок
+    if (typeof blackMarketState !== 'undefined' && blackMarketState) {
+        let changed = false;
+        ['keys', 'wiretapCooldowns'].forEach(function (field) {
+            if (blackMarketState[field] && blackMarketState[field][oldName] !== undefined) {
+                blackMarketState[field][newName] = blackMarketState[field][oldName];
+                delete blackMarketState[field][oldName];
+                changed = true;
+            }
+        });
+        if (changed) saveRenamedStore('rp_black_market', 'black_market', blackMarketState);
+    }
+
+    // Суд
+    if (typeof courtState !== 'undefined' && courtState) {
+        let changed = false;
+        if (courtState.judgeName === oldName) { courtState.judgeName = newName; changed = true; }
+        if (Array.isArray(courtState.claims)) {
+            courtState.claims.forEach(function (cl) {
+                if (!cl) return;
+                if (cl.plaintiff === oldName) { cl.plaintiff = newName; changed = true; }
+                if (cl.accused === oldName) { cl.accused = newName; changed = true; }
+            });
+        }
+        if (Array.isArray(courtState.cases)) {
+            courtState.cases.forEach(function (c) {
+                if (!c) return;
+                ['judge', 'victim', 'accused', 'prosecutor', 'defender'].forEach(function (field) {
+                    if (c[field] === oldName) { c[field] = newName; changed = true; }
+                });
+                if (Array.isArray(c.messages)) {
+                    c.messages.forEach(function (m) {
+                        if (m && m.author === oldName) { m.author = newName; changed = true; }
+                    });
+                }
+            });
+        }
+        if (changed) saveRenamedStore('rp_court', 'court', courtState);
+    }
+
+    // Контракты
+    if (typeof contractsList !== 'undefined' && Array.isArray(contractsList)) {
+        let changed = false;
+        contractsList.forEach(function (c) {
+            if (!c) return;
+            if (c.client === oldName) { c.client = newName; changed = true; }
+            if (c.worker === oldName) { c.worker = newName; changed = true; }
+        });
+        if (changed) saveRenamedStore('rp_contracts', 'contracts', contractsList);
+    }
+
+    // Штабы движений
+    if (typeof factionHqState !== 'undefined' && factionHqState) {
+        let changed = false;
+        Object.keys(factionHqState).forEach(function (fid) {
+            const bucket = factionHqState[fid];
+            if (bucket && Array.isArray(bucket.messages)) {
+                bucket.messages.forEach(function (m) {
+                    if (m && m.author === oldName) { m.author = newName; changed = true; }
+                });
+            }
+        });
+        if (changed) saveRenamedStore('rp_faction_hq', 'faction_hq', factionHqState);
+    }
+
+    // Трудовая книжка
+    if (typeof userWorkbooksState !== 'undefined' && userWorkbooksState) {
+        let changed = false;
+        if (Array.isArray(userWorkbooksState[oldName])) {
+            userWorkbooksState[newName] = userWorkbooksState[oldName].concat(userWorkbooksState[newName] || []);
+            delete userWorkbooksState[oldName];
+            changed = true;
+        }
+        if (changed) saveRenamedStore('rp_workbooks', 'workbooks', userWorkbooksState);
+    }
+
+    // Квесты
+    if (typeof allDailyQuestsState !== 'undefined' && allDailyQuestsState) {
+        let changed = false;
+        if (allDailyQuestsState[oldName]) {
+            allDailyQuestsState[newName] = allDailyQuestsState[oldName];
+            delete allDailyQuestsState[oldName];
+            changed = true;
+        }
+        if (changed) saveRenamedStore('rp_quests', 'quests', allDailyQuestsState);
+    }
+    const oldLegacyQuest = safeParse(localStorage.getItem('rp_daily_quests_' + oldName));
+    if (oldLegacyQuest) {
+        try {
+            localStorage.setItem('rp_daily_quests_' + newName, JSON.stringify(oldLegacyQuest));
+            localStorage.removeItem('rp_daily_quests_' + oldName);
+        } catch (e) {}
     }
 }
 
@@ -1847,11 +2032,6 @@ renderOnlineWidget();
 setInterval(function () {
     if (document.hidden) return;
     renderOnlineWidget();
-    const profilePage = document.getElementById('profile');
-    const anyModalOpen = document.querySelector('.modal-overlay.open');
-    if (profilePage && profilePage.classList.contains('active') && !anyModalOpen) {
-        renderProfile();
-    }
 }, 30000);
 // --- МОДУЛЬ ПОЛИТИКИ И ПРАВИЛ ГОРОДА ---
 const DEFAULT_CITY_POLICY = 
@@ -1916,18 +2096,26 @@ function togglePolicyEditMode(forceEdit) {
 }
 
 function saveCityPolicy() {
+    const canEdit = (typeof isDev === 'function')
+        ? isDev()
+        : Boolean(currentUser && currentUser.role === 'dev');
+    if (!canEdit) {
+        toast('Редактировать политику может только Разработчик.', 'error');
+        return;
+    }
+
     const textarea = document.getElementById('policyEditTextarea');
     if (!textarea) return;
-    
+
     cityPolicyText = textarea.value.trim() || DEFAULT_CITY_POLICY;
     localStorage.setItem('rp_city_policy', cityPolicyText);
-    
-    // Если подключена облачная синхронизация app_state — отправляем туда
+
     if (typeof sbClient !== 'undefined' && sbClient) {
         sbClient.from('app_state').upsert({ key: 'city_policy', data: cityPolicyText }, { onConflict: 'key' }).then();
     }
 
-    document.getElementById('policyReadContainer').textContent = cityPolicyText;
+    const readBox = document.getElementById('policyReadContainer');
+    if (readBox) readBox.textContent = cityPolicyText;
     togglePolicyEditMode(false);
 }
 
@@ -2059,7 +2247,7 @@ if (typeof renderProfile === 'function') {
         const badgeInfo = getKarmaBadgeInfo(score);
         const isOtherUser = targetName !== currentUser.name && !isGuestUser();
 
-        // 1. Встраиваем счётчик кармы + мини-кнопки 👍 / 👎 прямо в строку метаданных
+        // 1. Счётчик кармы и мини-кнопки в метаданных
         const metaEl = document.getElementById('passportMeta');
         if (metaEl && !metaEl.querySelector('.passport-karma-inline')) {
             const color = score > 0 ? '#4ade80' : (score < 0 ? '#f87171' : 'var(--dim)');
@@ -2074,29 +2262,25 @@ if (typeof renderProfile === 'function') {
             metaEl.innerHTML += ' • <span class="passport-karma-inline" style="color:' + color + ';font-weight:700;">Карма: ' + sign + score + voteBtnsHTML + '</span>';
         }
 
-        // 2. Показываем симметричный бейдж кармы в паспорте
+        // 2. Бейдж кармы — вешаем в passportBadges (там он реально есть в HTML)
+        const badgesEl = document.getElementById('passportBadges');
         const oldBadge = document.getElementById('passportKarmaTierBadge');
         if (oldBadge) oldBadge.remove();
 
-        if (badgeInfo) {
-            const roleBadgeEl = document.getElementById('passportRoleBadge');
+        if (badgeInfo && badgesEl) {
             const badgeEl = document.createElement('span');
             badgeEl.id = 'passportKarmaTierBadge';
             badgeEl.className = 'karma-tier-badge ' + badgeInfo.cls;
             badgeEl.textContent = badgeInfo.label;
-
-            if (roleBadgeEl && roleBadgeEl.parentNode) {
-                roleBadgeEl.parentNode.insertBefore(badgeEl, roleBadgeEl.nextSibling);
-            }
+            badgesEl.appendChild(badgeEl);
         }
 
-        // 3. Очищаем верхнюю панель кнопок: оставляем «Написать лично» и единое меню «•••»
+        // 3. Кнопки действий: «Написать лично» + меню «•••»
         const actionsBox = document.getElementById('passportActionButtons');
         if (actionsBox && isOtherUser) {
             const godDropdown = document.getElementById('godActionsDropdown');
             const safeName = attrStr(targetName);
 
-            // Собираем пункты в единое выпадающее меню «•••»
             let extraItemsHTML = '<button type="button" class="god-menu-item" onclick="document.getElementById(\'passportMoreDropdown\').classList.remove(\'open\'); openTransferModal(\'' + safeName + '\')">💸 Перевести гроши</button>';
 
             if (godDropdown && godDropdown.innerHTML.trim()) {

@@ -317,5 +317,3 @@ function mountChroniclesEntryPoints() {
 mountChroniclesEntryPoints();
 setTimeout(mountChroniclesEntryPoints, 600);
 setTimeout(syncChroniclesFromCloud, 1500);
-
-setTimeout(syncChroniclesFromCloud, 1500);

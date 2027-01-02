@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="mobile.css?v=4">
     <link rel="stylesheet" href="themes.css?v=1">
     <link rel="stylesheet" href="chronicles.css?v=1">
+    <link rel="stylesheet" href="beauty.css?v=1">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -29,14 +30,20 @@
         <button class="tab-btn" data-tab="chats" onclick="openTab('chats', this)">
             <span class="icon">💬</span><span>Беседы</span>
         </button>
-        <button class="tab-btn" data-tab="factions" onclick="openTab('factions', this); renderFactions();">
+        <button class="tab-btn" data-tab="factions" onclick="openTab('factions', this)">
             <span class="icon">🚩</span><span>Движения</span>
         </button>
-        <button class="tab-btn" data-tab="suggestions" onclick="openTab('suggestions', this); renderSuggestions();">
+        <button class="tab-btn" data-tab="suggestions" onclick="openTab('suggestions', this)">
             <span class="icon">💡</span><span>Предложения</span>
-        <button class="tab-btn" data-tab="economy" onclick="openTab('economy', this)"><span class="icon">🪙</span> Казна и Банк</button>
-        <button class="tab-btn" data-tab="shop" onclick="openTab('shop', this)"><span class="icon">🏪</span> Городская Лавка</button>
-        <button class="tab-btn" data-tab="court" onclick="openTab('court', this)"><span class="icon">⚖️</span> Городской Суд</button>
+        </button>
+        <button class="tab-btn" data-tab="economy" onclick="openTab('economy', this)">
+            <span class="icon">🪙</span><span>Казна и Банк</span>
+        </button>
+        <button class="tab-btn" data-tab="shop" onclick="openTab('shop', this)">
+            <span class="icon">🏪</span><span>Городская Лавка</span>
+        </button>
+        <button class="tab-btn" data-tab="court" onclick="openTab('court', this)">
+            <span class="icon">⚖️</span><span>Городской Суд</span>
         </button>
         <button id="adminNavBtn" class="tab-btn tab-btn-admin" data-tab="adminPanel" style="display: none;" onclick="openTab('adminPanel', this); renderAdminPanel();">
             <span class="icon">🛡️</span><span>Админ-панель</span>
@@ -115,10 +122,9 @@
                                 <input type="file" multiple style="display: none;" onchange="handlePostAttachmentsSelected(this)">
                             </label>
                             <button type="button" id="togglePollBuilderBtn" class="faction-edit-btn" onclick="togglePollBuilder()">📊 Прикрепить опрос</button>
-                        <select id="postAsFactionSelect" style="display:none; background:var(--panel-2); border:1px solid var(--border-2); color:var(--text); padding:6px 10px; border-radius:9px; font-size:12.5px; font-weight:700; cursor:pointer; max-width:220px;">
-    <option value="">👤 От своего имени</option>
-</select>
-
+                            <select id="postAsFactionSelect" style="display:none; background:var(--panel-2); border:1px solid var(--border-2); color:var(--text); padding:6px 10px; border-radius:9px; font-size:12.5px; font-weight:700; cursor:pointer; max-width:220px;">
+                                <option value="">👤 От своего имени</option>
+                            </select>
                             <label id="postAsUpravaWrapper" class="uprava-toggle" style="display: none;">
                                 <input type="checkbox" id="postAsUpravaCheckbox"> 🏛️ От лица Управы
                             </label>
@@ -139,13 +145,14 @@
                         </div>
                         <button type="button" class="publish-btn" onclick="createPost()">Опубликовать</button>
                     </div>
-        <!-- ВКЛАДКИ СОРТИРОВКИ ОБЩЕЙ ПЛОЩАДИ -->
-        <div id="feedSortTabsBar" class="sug-filter-group" style="margin-bottom: 14px;">
-            <button type="button" class="sug-filter-btn active" data-feed-sort="fresh" onclick="setFeedSortMode('fresh', this)">🕒 Свежее</button>
-            <button type="button" class="sug-filter-btn" data-feed-sort="hot" onclick="setFeedSortMode('hot', this)">🔥 Горячее</button>
-            <button type="button" class="sug-filter-btn" data-feed-sort="factions" onclick="setFeedSortMode('factions', this)">🚩 Партии</button>
-            <button type="button" class="sug-filter-btn" data-feed-sort="bookmarks" onclick="setFeedSortMode('bookmarks', this)">🔖 Закладки <span id="bookmarksCountBadge"></span></button>
-        </div>
+
+                    <!-- ВКЛАДКИ СОРТИРОВКИ ОБЩЕЙ ПЛОЩАДИ -->
+                    <div id="feedSortTabsBar" class="sug-filter-group" style="margin-bottom: 14px;">
+                        <button type="button" class="sug-filter-btn active" data-feed-sort="fresh" onclick="setFeedSortMode('fresh', this)">🕒 Свежее</button>
+                        <button type="button" class="sug-filter-btn" data-feed-sort="hot" onclick="setFeedSortMode('hot', this)">🔥 Горячее</button>
+                        <button type="button" class="sug-filter-btn" data-feed-sort="factions" onclick="setFeedSortMode('factions', this)">🚩 Партии</button>
+                        <button type="button" class="sug-filter-btn" data-feed-sort="bookmarks" onclick="setFeedSortMode('bookmarks', this)">🔖 Закладки <span id="bookmarksCountBadge"></span></button>
+                    </div>
                     <div id="postsContainer"></div>
                 </div>
 
@@ -276,8 +283,7 @@
             <div id="suggestionsContainer"></div>
         </div>
 
-        <!-- ===== АДМИН-ПАНЕЛЬ ===== -->
-                 <!-- КАЗНА И БАНК -->
+        <!-- ===== КАЗНА И БАНК ===== -->
         <div id="economy" class="page">
             <div class="header-card">
                 <h2>🪙 Казна и Банк Людограда</h2>
@@ -321,7 +327,8 @@
                 </div>
             </div>
         </div>
-        <!-- ГОРОДСКАЯ ЛАВКА -->
+
+        <!-- ===== ГОРОДСКАЯ ЛАВКА ===== -->
         <div id="shop" class="page">
             <div class="header-card">
                 <h2>🏪 Городская Лавка Людограда</h2>
@@ -334,7 +341,7 @@
             </div>
 
             <div class="shop-grid">
-                <!-- ЛОТ 1: КАСТОМНЫЙ ТИТУЛ (САМЫЙ ДОРОГОЙ) -->
+                <!-- ЛОТ 1: КАСТОМНЫЙ ТИТУЛ -->
                 <div class="shop-item-card featured">
                     <div class="shop-item-top">
                         <span class="shop-item-icon">🏷️</span>
@@ -374,12 +381,12 @@
                     <p class="shop-item-desc">Поднимает выбранный вами пост в самый верх Общей площади ровно на сутки. Доступен только 1 слот на весь город одновременно.</p>
                     <div id="shopPinSlotStatus" class="shop-pin-status"></div>
                     <select id="shopPinPostSelect" style="margin-top:auto;"></select>
-                    <button type="button" id="shopBuyPinBtn" class="publish-btn" style="width:100%;margin-top:6px;" onclick="buyPinPost24h()">Купить за 250 🪙</button>
+                    <button type="button" id="shopBuyPinBtn" class="publish-btn" style="width:100%;margin-top:6px;" onclick="buyPinnedPostSlot()">Купить за 250 🪙</button>
+                </div>
             </div>
         </div>
-    </div>
-    </div>
-        <!-- ГОРОДСКОЙ СУД -->
+
+        <!-- ===== ГОРОДСКОЙ СУД ===== -->
         <div id="court" class="page">
             <div class="header-card">
                 <div>
@@ -389,7 +396,6 @@
                 <button type="button" class="publish-btn" onclick="openSubmitClaimModal()">📜 Подать иск</button>
             </div>
 
-            <!-- Панель назначения судьи (Dev / Admin) -->
             <div id="courtStaffAssignBox" class="dev-backup-panel" style="display:none; align-items:center; justify-content:space-between;">
                 <div class="dev-backup-info">
                     <strong>👑 Назначение Верховного Судьи (Управа)</strong>
@@ -401,7 +407,6 @@
                 </div>
             </div>
 
-            <!-- Канцелярия Верховного Судьи (только для Судьи и Dev) -->
             <div id="courtJudgePanelBox" class="dev-backup-panel" style="display:none; flex-direction:column; align-items:stretch;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                     <strong style="color:var(--gold);font-size:14px;">🏛️ Канцелярия Судьи (Входящие иски)</strong>
@@ -410,13 +415,12 @@
                 <div id="courtClaimsQueueList" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>
             </div>
 
-            <!-- Список назначенных и прошедших дел -->
             <div id="courtCasesListBar" class="sug-filter-group" style="margin-bottom:16px;"></div>
 
-            <!-- Зал заседаний со сценой и чатом -->
             <div id="courtActiveStageArea"></div>
         </div>
 
+        <!-- ===== АДМИН-ПАНЕЛЬ ===== -->
         <div id="adminPanel" class="page">
             <div class="feed-header">
                 <h2>🛡️ Админ-панель Людограда</h2>
@@ -668,7 +672,7 @@
         </div>
     </div>
 
-    <!-- ===== ОКНО ВХОДА / РЕГИСТРАЦИИ (открывается кнопкой «🔐 Войти») ===== -->
+    <!-- ===== ОКНО ВХОДА / РЕГИСТРАЦИИ ===== -->
     <div id="authScreen" class="auth-overlay hidden" onclick="if (event.target === this) closeAuthModal()">
         <div class="auth-card" onclick="event.stopPropagation()">
             <button type="button" class="auth-close-btn" onclick="closeAuthModal()" title="Закрыть">✕</button>
@@ -696,38 +700,28 @@
     <!-- ===== ТОСТЫ ===== -->
     <div id="toastContainer" class="toast-container"></div>
 
-    <script src="profile.js"></script>
-    <script src="feed.js"></script>
-    <script src="chats.js"></script>
-    <script src="factions.js"></script>
-    <script src="admin.js"></script>
-    <script src="suggestions.js"></script>
-    <script src="notifications.js"></script>
-    <!-- ОКНО ПОЛИТИКИ И ПРАВИЛ -->
-<div id="cityPolicyModal" class="modal-overlay" onclick="closePolicyModal()" style="display: none;">
-    <div class="modal-box" onclick="event.stopPropagation()" style="max-width: 600px; max-height: 85vh; display: flex; flex-direction: column; gap: 12px;">
-        <div class="creator-top" style="display: flex; justify-content: space-between; align-items: center;">
-            <strong style="font-size: 16px;">📜 Политика и правила Людограда</strong>
-            <div style="display: flex; gap: 8px; align-items: center;">
-                <button type="button" id="editPolicyDevBtn" class="faction-edit-btn" style="display: none; padding: 5px 10px; font-size: 12px;" onclick="togglePolicyEditMode()">✏️ Редактировать</button>
-                <button type="button" class="close-creator-btn" onclick="closePolicyModal()">✕</button>
+    <!-- ===== ОКНО ПОЛИТИКИ И ПРАВИЛ ===== -->
+    <div id="cityPolicyModal" class="modal-overlay" onclick="closePolicyModal()">
+        <div class="modal-box" onclick="event.stopPropagation()" style="max-width: 600px; max-height: 85vh; display: flex; flex-direction: column; gap: 12px;">
+            <div class="creator-top" style="display: flex; justify-content: space-between; align-items: center;">
+                <strong style="font-size: 16px;">📜 Политика и правила Людограда</strong>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button type="button" id="editPolicyDevBtn" class="faction-edit-btn" style="display: none; padding: 5px 10px; font-size: 12px;" onclick="togglePolicyEditMode()">✏️ Редактировать</button>
+                    <button type="button" class="close-creator-btn" onclick="closePolicyModal()">✕</button>
+                </div>
             </div>
-        </div>
-        
-        <!-- Режим чтения -->
-        <div id="policyReadContainer" style="font-size: 13px; color: #d1d5db; line-height: 1.55; overflow-y: auto; white-space: pre-wrap; padding-right: 4px;"></div>
-        
-        <!-- Режим редактирования для Разработчика -->
-        <div id="policyEditContainer" style="display: none; flex-direction: column; gap: 10px;">
-            <textarea id="policyEditTextarea" rows="12" style="width: 100%; background: #13151b; color: #fff; border: 1px solid #353b4b; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 13px; resize: vertical;"></textarea>
-            <div style="display: flex; justify-content: flex-end; gap: 8px;">
-                <button type="button" class="faction-leave-btn" onclick="togglePolicyEditMode(false)">Отмена</button>
-                <button type="button" class="publish-btn" style="padding: 7px 14px; font-size: 13px;" onclick="saveCityPolicy()">Сохранить текст</button>
+            <div id="policyReadContainer" style="font-size: 13px; color: #d1d5db; line-height: 1.55; overflow-y: auto; white-space: pre-wrap; padding-right: 4px;"></div>
+            <div id="policyEditContainer" style="display: none; flex-direction: column; gap: 10px;">
+                <textarea id="policyEditTextarea" rows="12" style="width: 100%; background: #13151b; color: #fff; border: 1px solid #353b4b; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 13px; resize: vertical;"></textarea>
+                <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                    <button type="button" class="faction-leave-btn" onclick="togglePolicyEditMode(false)">Отмена</button>
+                    <button type="button" class="publish-btn" style="padding: 7px 14px; font-size: 13px;" onclick="saveCityPolicy()">Сохранить текст</button>
+                </div>
             </div>
         </div>
     </div>
-</div>
-    <!-- МОДАЛКА ПЕРЕВОДА ГРОШЕЙ -->
+
+    <!-- ===== МОДАЛКА ПЕРЕВОДА ГРОШЕЙ ===== -->
     <div id="transferGroshiModal" class="modal-overlay" onclick="closeTransferModal()">
         <div class="modal-box" onclick="event.stopPropagation()">
             <div class="creator-top">
@@ -750,7 +744,8 @@
             <button type="button" class="publish-btn" style="width:100%;" onclick="submitGroshiTransfer()">Отправить гроши</button>
         </div>
     </div>
-    <!-- МОДАЛКА ПОДАЧИ ИСКА (ГРАЖДАНЕ) -->
+
+    <!-- ===== МОДАЛКА ПОДАЧИ ИСКА ===== -->
     <div id="courtClaimModal" class="modal-overlay" onclick="closeSubmitClaimModal()">
         <div class="modal-box" onclick="event.stopPropagation()">
             <div class="creator-top">
@@ -774,7 +769,7 @@
         </div>
     </div>
 
-    <!-- МОДАЛКА СОЗДАНИЯ / НАЗНАЧЕНИЯ ДЕЛА (СУДЬЯ) -->
+    <!-- ===== МОДАЛКА СОЗДАНИЯ ДЕЛА ===== -->
     <div id="courtCreateCaseModal" class="modal-overlay" onclick="closeCreateCaseModal()">
         <div class="modal-box" style="max-width:540px;" onclick="event.stopPropagation()">
             <div class="creator-top">
@@ -817,7 +812,7 @@
         </div>
     </div>
 
-    <!-- МОДАЛКА ВЫНЕСЕНИЯ ПРИГОВОРА (СУДЬЯ) -->
+    <!-- ===== МОДАЛКА ПРИГОВОРА ===== -->
     <div id="courtVerdictModal" class="modal-overlay" onclick="closeVerdictModal()">
         <div class="modal-box" onclick="event.stopPropagation()">
             <div class="creator-top">
@@ -852,7 +847,8 @@
             <button type="button" class="ban-btn" style="width:100%;text-align:center;padding:11px;" onclick="submitCourtVerdict()">Огласить приговор и закрыть дело</button>
         </div>
     </div>
-    <!-- МОДАЛКА УПРАВЛЕНИЯ РОЛЯМИ И СОСТАВОМ ДВИЖЕНИЯ -->
+
+    <!-- ===== МОДАЛКА УПРАВЛЕНИЯ РОЛЯМИ ДВИЖЕНИЯ ===== -->
     <div id="factionRolesModal" class="modal-overlay" onclick="closeFactionRolesModal()">
         <div class="modal-box" style="max-width: 580px; max-height: 88vh; overflow-y: auto;" onclick="event.stopPropagation()">
             <div class="creator-top">
@@ -860,7 +856,6 @@
                 <button type="button" class="close-creator-btn" onclick="closeFactionRolesModal()">✕</button>
             </div>
 
-            <!-- Конструктор новой кастомной роли (только для Главы и Dev) -->
             <div id="factionRoleCreatorBox" style="display:flex; flex-direction:column; gap:10px; background:var(--bg-2); border:1px solid var(--border-2); border-radius:12px; padding:12px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <strong style="font-size:13px; color:#fff;">➕ Создать новую должность</strong>
@@ -881,20 +876,19 @@
                 <button type="button" class="publish-btn action-sm" style="align-self:flex-start;" onclick="createCustomFactionRole()">Создать роль</button>
             </div>
 
-            <!-- Список созданных ролей -->
             <div>
                 <div class="field-label" style="margin-bottom:6px;">Созданные должности:</div>
                 <div id="factionRolesExistingList" style="display:flex; flex-direction:column; gap:6px;"></div>
             </div>
 
-            <!-- Состав участников и выдача должностей -->
             <div>
                 <div class="field-label" style="margin-bottom:6px;">Участники и назначение ролей:</div>
                 <div id="factionRolesMembersList" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
             </div>
         </div>
     </div>
-    <!-- ОКНО ЗАКРЫТОГО ШТАБА ДВИЖЕНИЯ -->
+
+    <!-- ===== ОКНО ЗАКРЫТОГО ШТАБА ДВИЖЕНИЯ ===== -->
     <div id="factionHqModal" class="modal-overlay" onclick="closeFactionHq()">
         <div id="hqModalShell" class="hq-terminal-box" onclick="event.stopPropagation()">
             <div class="hq-terminal-header">
@@ -912,16 +906,15 @@
             </div>
 
             <div id="hqDirectiveBox" class="hq-directive-banner"></div>
-
             <div id="hqMessagesViewport" class="hq-messages-viewport"></div>
-
             <div class="hq-input-bar">
                 <input type="text" id="hqMessageInput" placeholder="Передать радиограмму в штаб..." maxlength="800" onkeydown="if(event.key==='Enter') sendFactionHqMessage()">
                 <button type="button" class="publish-btn" onclick="sendFactionHqMessage()">📡 Передать</button>
             </div>
         </div>
     </div>
-    <!-- МОДАЛКА ДИПЛОМАТИИ ДВИЖЕНИЯ -->
+
+    <!-- ===== МОДАЛКА ДИПЛОМАТИИ ДВИЖЕНИЯ ===== -->
     <div id="factionDiplomacyModal" class="modal-overlay" onclick="closeFactionDiplomacyModal()">
         <div class="modal-box" style="max-width: 480px;" onclick="event.stopPropagation()">
             <div class="creator-top">
@@ -933,6 +926,15 @@
             <button type="button" class="publish-btn" style="width:100%;" onclick="closeFactionDiplomacyModal()">Готово</button>
         </div>
     </div>
+
+    <!-- ===== СКРИПТЫ ===== -->
+    <script src="profile.js"></script>
+    <script src="feed.js"></script>
+    <script src="chats.js"></script>
+    <script src="factions.js"></script>
+    <script src="admin.js"></script>
+    <script src="suggestions.js"></script>
+    <script src="notifications.js"></script>
     <script src="economy.js"></script>
     <script src="shop.js"></script>
     <script src="court.js"></script>
@@ -948,3 +950,4 @@
     <script src="black_market.js?v=1"></script>
     <script src="contracts.js?v=1"></script>
 </body>
+</html>

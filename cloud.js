@@ -34,7 +34,12 @@ const CLOUD_STATE_KEYS = {
     rp_black_market: 'black_market',
     rp_contracts: 'contracts',
     rp_stickers: 'stickers',
-    rp_users_registry: 'users_registry'
+    rp_users_registry: 'users_registry',
+    rp_reports: 'reports',
+    rp_admin_logs: 'logs',
+    rp_guestbook: 'guestbook',
+    rp_chronicles: 'chronicles',
+    rp_saved_posts: 'saved_posts'
 };
 
 const ALL_CLOUD_KEYS = Object.values(CLOUD_STATE_KEYS);
@@ -62,14 +67,10 @@ function mergeCloudArrayWithLocal(cloudData, localData, baseData) {
     const cloudMap = new Map();
     cloud.forEach(function (item, idx) { cloudMap.set(stateItemKey(item, idx), item); });
 
-    // Удаляем из облачной копии то, что было в прошлой синхронизации, но удалено локально
     baseMap.forEach(function (_, k) {
-        if (!localMap.has(k)) {
-            cloudMap.delete(k);
-        }
+        if (!localMap.has(k)) cloudMap.delete(k);
     });
 
-    // Обновляем изменённые и добавляем новые локальные элементы
     localMap.forEach(function (item, k) {
         const localStr = JSON.stringify(item);
         const baseStr = baseMap.get(k);
@@ -86,9 +87,7 @@ function mergeCloudArrayWithLocal(cloudData, localData, baseData) {
             cloudMap.delete(k);
         }
     });
-    cloudMap.forEach(function (item) {
-        result.push(item);
-    });
+    cloudMap.forEach(function (item) { result.push(item); });
     return result;
 }
 
@@ -117,11 +116,12 @@ function applyCloudStateRow(key, data, force) {
     if (key === 'economy' && typeof data === 'object' && !Array.isArray(data)) {
         if (!force && statePushInFlight['economy']) return;
         if (typeof economyState !== 'undefined' && JSON.stringify(economyState) !== JSON.stringify(data)) {
-            economyState = Object.assign({ balances: {}, lastAllowance: {}, transactions: [] }, data);
+            economyState = Object.assign({ balances: {}, daily: {}, tx: [] }, data);
             writeLocalState('rp_economy', economyState);
             if (typeof updateTopWalletBadge === 'function') updateTopWalletBadge();
             const ep = document.getElementById('economy');
             if (ep && ep.classList.contains('active') && typeof renderEconomyPage === 'function') renderEconomyPage();
+            if (typeof renderWalletInProfileMenu === 'function') renderWalletInProfileMenu();
         }
         return;
     }
@@ -129,11 +129,11 @@ function applyCloudStateRow(key, data, force) {
     if (key === 'shop' && typeof data === 'object' && !Array.isArray(data)) {
         if (!force && statePushInFlight['shop']) return;
         if (typeof shopState !== 'undefined' && JSON.stringify(shopState) !== JSON.stringify(data)) {
-            shopState = Object.assign({ titles: {}, frames: {}, pinnedPost: null }, data);
+            shopState = Object.assign({ titles: {}, frames: {}, pinnedPost: null, newspaperThemes: {} }, data);
             writeLocalState('rp_shop', shopState);
             if (typeof renderPosts === 'function') renderPosts();
             const sp = document.getElementById('shop');
-            if (sp && sp.classList.contains('active') && typeof renderShopPage === 'function') renderShopPage();
+            if (sp && sp.classList.contains('active') && typeof refreshShopWidgets === 'function') refreshShopWidgets();
         }
         return;
     }
@@ -196,6 +196,7 @@ function applyCloudStateRow(key, data, force) {
         }
         return;
     }
+
     if (key === 'news_ticker' && typeof data === 'object' && !Array.isArray(data)) {
         if (!force && statePushInFlight['news_ticker']) return;
         if (typeof newsTickerState !== 'undefined' && JSON.stringify(newsTickerState) !== JSON.stringify(data)) {
@@ -205,6 +206,7 @@ function applyCloudStateRow(key, data, force) {
         }
         return;
     }
+
     if (key === 'black_market' && typeof data === 'object' && !Array.isArray(data)) {
         if (!force && statePushInFlight['black_market']) return;
         if (typeof blackMarketState !== 'undefined' && JSON.stringify(blackMarketState) !== JSON.stringify(data)) {
@@ -214,6 +216,7 @@ function applyCloudStateRow(key, data, force) {
         }
         return;
     }
+
     if (key === 'contracts' && Array.isArray(data)) {
         if (!force && statePushInFlight['contracts']) return;
         const merged = mergeCloudArrayWithLocal(data, contractsList, lastSyncedState['contracts']);
@@ -225,6 +228,7 @@ function applyCloudStateRow(key, data, force) {
         }
         return;
     }
+
     if (key === 'stickers' && Array.isArray(data)) {
         if (!force && statePushInFlight['stickers']) return;
         const merged = mergeCloudArrayWithLocal(data, cityStickersPack, lastSyncedState['stickers']);
@@ -237,6 +241,7 @@ function applyCloudStateRow(key, data, force) {
         }
         return;
     }
+
     if (key === 'users_registry' && typeof data === 'object' && !Array.isArray(data)) {
         if (!force && statePushInFlight['users_registry']) return;
         if (typeof usersRegistry === 'object') {
@@ -270,11 +275,25 @@ function applyCloudStateRow(key, data, force) {
         return;
     }
 
+    if (key === 'notifications' && Array.isArray(data)) {
+        if (!force && statePushInFlight['notifications']) return;
+        if (typeof notifications !== 'undefined' && JSON.stringify(notifications) !== JSON.stringify(data)) {
+            notifications = cloneJson(data);
+            lastSyncedState['notifications'] = cloneJson(data);
+            writeLocalState('rp_notifications', notifications);
+            if (typeof renderNotifications === 'function') renderNotifications();
+        }
+        return;
+    }
+
     if (!Array.isArray(data)) return;
 
     if (key === 'posts') {
         if (!force && statePushInFlight['posts']) return;
         if (JSON.stringify(posts) !== JSON.stringify(data)) {
+            if (typeof checkNewActivityForNotifications === 'function') {
+                try { checkNewActivityForNotifications(data); } catch (e) {}
+            }
             posts = cloneJson(data);
             lastSyncedState['posts'] = cloneJson(data);
             writeLocalState('rp_posts', posts);
@@ -303,17 +322,57 @@ function applyCloudStateRow(key, data, force) {
             lastSyncedState['suggestions'] = cloneJson(data);
             writeLocalState('rp_suggestions', suggestions);
             if (typeof renderSuggestions === 'function') renderSuggestions();
+            if (typeof hasAdminRole === 'function' && hasAdminRole() && typeof renderAdminSuggestionsTab === 'function') {
+                renderAdminSuggestionsTab();
+            }
         }
-    } else if (key === 'notifications') {
-        if (!force && statePushInFlight['notifications']) return;
-        if (typeof notificationsList !== 'undefined' && JSON.stringify(notificationsList) !== JSON.stringify(data)) {
-            notificationsList = cloneJson(data);
-            lastSyncedState['notifications'] = cloneJson(data);
-            writeLocalState('rp_notifications', notificationsList);
-            if (typeof updateNotifBadge === 'function') updateNotifBadge();
+    } else if (key === 'reports') {
+        if (!force && statePushInFlight['reports']) return;
+        if (typeof reports !== 'undefined' && JSON.stringify(reports) !== JSON.stringify(data)) {
+            reports = cloneJson(data);
+            lastSyncedState['reports'] = cloneJson(data);
+            writeLocalState('rp_reports', reports);
+            if (typeof updateAdminBadgeCount === 'function') updateAdminBadgeCount();
+            if (typeof renderReportsTab === 'function') renderReportsTab();
+        }
+    } else if (key === 'logs') {
+        if (!force && statePushInFlight['logs']) return;
+        if (typeof adminLogs !== 'undefined' && JSON.stringify(adminLogs) !== JSON.stringify(data)) {
+            adminLogs = cloneJson(data);
+            lastSyncedState['logs'] = cloneJson(data);
+            writeLocalState('rp_admin_logs', adminLogs);
+            if (typeof renderLogsTab === 'function') renderLogsTab();
+        }
+    } else if (key === 'guestbook') {
+        if (!force && statePushInFlight['guestbook']) return;
+        if (typeof guestbookEntries !== 'undefined' && JSON.stringify(guestbookEntries) !== JSON.stringify(data)) {
+            guestbookEntries = cloneJson(data);
+            lastSyncedState['guestbook'] = cloneJson(data);
+            writeLocalState('rp_guestbook', guestbookEntries);
+            if (typeof renderGuestbook === 'function') renderGuestbook(viewingUserName);
+        }
+    } else if (key === 'chronicles') {
+        if (!force && statePushInFlight['chronicles']) return;
+        if (typeof chroniclesList !== 'undefined' && JSON.stringify(chroniclesList) !== JSON.stringify(data)) {
+            chroniclesList = cloneJson(data);
+            lastSyncedState['chronicles'] = cloneJson(data);
+            writeLocalState('rp_chronicles', chroniclesList);
+            if (document.getElementById('chroniclesModal') && typeof renderChroniclesModalBody === 'function') {
+                renderChroniclesModalBody();
+            }
+        }
+    } else if (key === 'saved_posts') {
+        if (!force && statePushInFlight['saved_posts']) return;
+        if (typeof savedPostIds !== 'undefined' && JSON.stringify(savedPostIds) !== JSON.stringify(data)) {
+            savedPostIds = cloneJson(data);
+            lastSyncedState['saved_posts'] = cloneJson(data);
+            writeLocalState('rp_saved_posts', savedPostIds);
+            if (typeof updateBookmarksBadge === 'function') updateBookmarksBadge();
+            if (typeof renderPosts === 'function') renderPosts();
         }
     }
 }
+
 async function pushStateToCloud(key, data) {
     if (!sbClient || !isCloudReady || isApplyingRemote) return;
     if (statePushInFlight[key]) {
@@ -341,7 +400,8 @@ async function pushStateToCloud(key, data) {
             return;
         }
 
-        const { error } = await sbClient.from('app_state').update({ data: payloadToWrite }).eq('key', key);
+        const { error } = await sbClient.from('app_state')
+            .upsert({ key: key, data: payloadToWrite }, { onConflict: 'key' });
 
         if (!error) {
             lastPushedJson[key] = serialized;
@@ -369,7 +429,9 @@ async function pushStateToCloud(key, data) {
 async function pullAllCloudState(force) {
     if (!sbClient) return;
     try {
-        const { data: rows, error } = await sbClient.from('app_state').select('key, data').in('key', ALL_CLOUD_KEYS);
+        const { data: rows, error } = await sbClient.from('app_state')
+            .select('key, data')
+            .in('key', ALL_CLOUD_KEYS);
         if (error || !Array.isArray(rows)) return;
 
         rows.forEach(function (row) {
@@ -398,6 +460,7 @@ function subscribeToCloudRealtime() {
         console.warn('subscribeToCloudRealtime:', e);
     }
 }
+
 const ATTACHMENTS_BUCKET = 'attachments';
 
 function isImageMime(mime) {
@@ -481,7 +544,10 @@ function forceRenderAllSyncedViews() {
     if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
     if (typeof renderNewsTicker === 'function') renderNewsTicker();
     if (typeof renderDailyQuestsWidget === 'function') renderDailyQuestsWidget();
-    if (typeof updateNotifBadge === 'function') updateNotifBadge();
+    if (typeof renderNotifications === 'function') renderNotifications();
+    if (typeof updateAdminBadgeCount === 'function') updateAdminBadgeCount();
+    const ap = document.getElementById('adminPanel');
+    if (ap && ap.classList.contains('active') && typeof renderAdminPanel === 'function') renderAdminPanel();
 }
 
 async function initCloudSync() {
@@ -497,9 +563,7 @@ async function initCloudSync() {
     await syncProfilesLastSeenFromCloud();
     await updateMyLastSeenInCloud();
     forceRenderAllSyncedViews();
-    // subscribeToCloudRealtime();
 
-    // Повторная подстраховка через 2.5 сек (на случай если первый запрос к Supabase моргнул)
     setTimeout(async function () {
         await pullAllCloudState(true);
         await syncProfilesLastSeenFromCloud();
@@ -513,7 +577,6 @@ async function initCloudSync() {
         syncProfilesLastSeenFromCloud();
     }, 25000);
 }
-
 
 async function updateMyLastSeenInCloud() {
     if (!sbClient || typeof currentUser === 'undefined' || !currentUser || !currentUser.name || currentUser.name === 'Гость') return;
@@ -583,7 +646,6 @@ document.addEventListener('click', function () {
 
 initCloudSync();
 
-
 (function hookLocalStorageToCloud() {
     const origSetItem = localStorage.setItem.bind(localStorage);
     localStorage.setItem = function (storageKey, value) {
@@ -598,6 +660,7 @@ initCloudSync();
         } catch (e) {}
     };
 })();
+
 // ---------- АВТОРИЗАЦИЯ И ПРОФИЛИ В SUPABASE ----------
 function loginToInternalEmail(login) {
     const clean = String(login || '').trim().toLowerCase();
@@ -731,6 +794,8 @@ async function submitAuth() {
             updateTopAvatar();
             if (typeof renderPosts === 'function') renderPosts();
             if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+            if (typeof renderNotifications === 'function') renderNotifications();
+            if (typeof renderWalletInProfileMenu === 'function') renderWalletInProfileMenu();
             toast('🎉 Добро пожаловать в Людоград, ' + newProfile.name + '!', 'success');
         } else {
             const { data: signInData, error: signInErr } = await sbClient.auth.signInWithPassword({
@@ -783,6 +848,8 @@ async function submitAuth() {
             if (typeof renderPosts === 'function') renderPosts();
             if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
             if (typeof refreshShopWidgets === 'function') refreshShopWidgets();
+            if (typeof renderNotifications === 'function') renderNotifications();
+            if (typeof renderWalletInProfileMenu === 'function') renderWalletInProfileMenu();
             toast('👋 С возвращением в Людоград, ' + restored.name + '!', 'success');
         }
     } catch (e) {
@@ -791,6 +858,7 @@ async function submitAuth() {
         if (subBtn) subBtn.disabled = false;
     }
 }
+
 async function logoutUser() {
     if (sbClient && currentUser && currentUser.name && currentUser.name !== 'Гость') {
         await updateMyLastSeenInCloud();
@@ -808,6 +876,7 @@ async function logoutUser() {
     if (typeof openTab === 'function') openTab('feed');
     if (typeof renderPosts === 'function') renderPosts();
     if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+    if (typeof renderNotifications === 'function') renderNotifications();
     toast('Вы вышли из аккаунта.', 'info');
 }
 
@@ -818,7 +887,8 @@ async function pushProfileToCloud(userObj) {
     }
     if (!userObj.id) return;
     try {
-        await sbClient.from('profiles').update({
+        await sbClient.from('profiles').upsert({
+            id: userObj.id,
             name: userObj.name,
             username: userObj.username,
             bio: userObj.bio || '',
@@ -827,7 +897,7 @@ async function pushProfileToCloud(userObj) {
             role: userObj.role || 'user',
             status: userObj.status || 'active',
             last_seen: userObj.lastSeen || new Date().toISOString()
-        }).eq('id', userObj.id);
+        }, { onConflict: 'id' });
     } catch (e) {}
 }
 

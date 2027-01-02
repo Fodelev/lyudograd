@@ -49,6 +49,7 @@ function buyBlackMarketKey() {
 
 function publishBlackMarketLeak() {
     if (!requireAuthForAction('🔐 Войдите в паспорт.')) return;
+    if (!canUserWrite()) return;
     const me = currentUser.name;
     if (!hasBlackMarketKey(me)) return;
 
@@ -71,6 +72,7 @@ function publishBlackMarketLeak() {
         createdAt: Date.now(),
         likes: [],
         dislikes: [],
+        userReactions: {},
         comments: [],
         views: 1
     };
@@ -78,7 +80,7 @@ function publishBlackMarketLeak() {
     if (Array.isArray(posts)) {
         posts.unshift(newPost);
         if (typeof savePosts === 'function') savePosts();
-        if (typeof renderPosts === 'function') renderPosts();
+        else if (typeof renderPosts === 'function') renderPosts();
     }
     if (inp) inp.value = '';
     if (typeof pushCityNews === 'function') {
@@ -87,8 +89,10 @@ function publishBlackMarketLeak() {
     refreshBlackMarketUI();
     toast('🕵️ Анонимный вброс опубликован на Общей площади!', 'success');
 }
+
 function useBlackMarketWiretap() {
     if (!requireAuthForAction('🔐 Войдите в паспорт.')) return;
+    if (!canUserWrite()) return;
     const me = currentUser.name;
     if (!hasBlackMarketKey(me)) return;
 
@@ -128,8 +132,11 @@ function useBlackMarketWiretap() {
         return;
     }
 
-    const hqStore = typeof factionHqState !== 'undefined' ? factionHqState : (safeParse(localStorage.getItem('rp_faction_hq')) || {});
-    const msgs = Array.isArray(hqStore[targetId]) ? hqStore[targetId] : [];
+    const hqStore = (typeof factionHqState !== 'undefined' && factionHqState)
+        ? factionHqState
+        : (safeParse(localStorage.getItem('rp_faction_hq')) || {});
+    const bucket = hqStore ? (hqStore[String(targetId)] || hqStore[targetId]) : null;
+    const msgs = (bucket && Array.isArray(bucket.messages)) ? bucket.messages : [];
     const textMsgs = msgs.filter(function (m) { return m && m.text && String(m.text).trim().length > 2; });
 
     if (textMsgs.length === 0) {
@@ -151,6 +158,7 @@ function useBlackMarketWiretap() {
         createdAt: Date.now(),
         likes: [],
         dislikes: [],
+        userReactions: {},
         comments: [],
         views: 1
     };
@@ -158,7 +166,7 @@ function useBlackMarketWiretap() {
     if (Array.isArray(posts)) {
         posts.unshift(leakPost);
         if (typeof savePosts === 'function') savePosts();
-        if (typeof renderPosts === 'function') renderPosts();
+        else if (typeof renderPosts === 'function') renderPosts();
     }
     if (typeof pushCityNews === 'function') {
         pushCityNews('📡', 'УТЕЧКА ДНЯ: в сеть слита секретная переписка из закрытого штаба партии «' + fName + '»!');
@@ -181,7 +189,8 @@ function buyBlackMarketShield() {
     }
 
     const targetFaction = factions.find(function (f) { return f && Number(f.id) === targetId; });
-    const fName = targetFaction ? (targetFaction.name || targetFaction.title) : 'партии';
+    if (!targetFaction) { toast('Партия не найдена.', 'error'); return; }
+    const fName = targetFaction.name || targetFaction.title || 'партии';
 
     if (!spendGroshi(me, BM_SHIELD_PRICE, 'Шифратор штаба для «' + fName + '»')) {
         toast('Недостаточно грошей! Нужно ' + BM_SHIELD_PRICE + ' 🪙.', 'error');
@@ -202,6 +211,7 @@ function switchShopSubtab(tab) {
     }
     refreshBlackMarketUI();
 }
+
 function makeBmCard(borderColor, icon, priceText, title, desc, controlEl, btnText, btnBg, onClickFn) {
     const card = document.createElement('div');
     card.className = 'shop-item-card';
@@ -339,7 +349,17 @@ function refreshBlackMarketUI() {
     ta.rows = 2;
     ta.placeholder = 'Текст тайного вброса...';
     ta.style.cssText = 'width:100%;margin-bottom:8px;resize:vertical;';
-    bmGrid.appendChild(makeBmCard('#f87171', '🕵️', BM_ANON_PRICE + ' 🪙', 'Анонимный вброс', 'Публикует пост на Общей площади от имени «🕵️ Тайный осведомитель». Имя отправителя скрыто.', ta, 'Запустить вброс за ' + BM_ANON_PRICE + ' 🪙', '#991b1b', publishBlackMarketLeak));
+    bmGrid.appendChild(makeBmCard(
+        '#f87171',
+        '🕵️',
+        BM_ANON_PRICE + ' 🪙',
+        'Анонимный вброс',
+        'Публикует пост на Общей площади от имени «🕵️ Тайный осведомитель». Имя отправителя скрыто.',
+        ta,
+        'Запустить вброс за ' + BM_ANON_PRICE + ' 🪙',
+        '#991b1b',
+        publishBlackMarketLeak
+    ));
 
     const makeFactionSel = function (id) {
         const s = document.createElement('select');
@@ -354,8 +374,29 @@ function refreshBlackMarketUI() {
         return s;
     };
 
-    bmGrid.appendChild(makeBmCard('#f87171', '📡', BM_WIRETAP_PRICE + ' 🪙', 'Жучок в закрытый штаб', 'Вытаскивает 1 случайное сообщение из закрытого штаба партии и сливает его на Площадь (раз в 24 ч.).', makeFactionSel('bmWiretapFactionSelect'), 'Поставить жучок за ' + BM_WIRETAP_PRICE + ' 🪙', '#991b1b', useBlackMarketWiretap));
-    bmGrid.appendChild(makeBmCard('#38bdf8', '🛡️', BM_SHIELD_PRICE + ' 🪙', 'Шифратор штаба (24 ч.)', 'Глушит любые жучки в штабе выбранной партии на 24 часа. Враг сгорит в «Ведомостях».', makeFactionSel('bmShieldFactionSelect'), 'Включить защиту за ' + BM_SHIELD_PRICE + ' 🪙', '#0369a1', buyBlackMarketShield));
+    bmGrid.appendChild(makeBmCard(
+        '#f87171',
+        '📡',
+        BM_WIRETAP_PRICE + ' 🪙',
+        'Жучок в закрытый штаб',
+        'Вытаскивает 1 случайное сообщение из закрытого штаба партии и сливает его на Площадь (раз в 24 ч.).',
+        makeFactionSel('bmWiretapFactionSelect'),
+        'Поставить жучок за ' + BM_WIRETAP_PRICE + ' 🪙',
+        '#991b1b',
+        useBlackMarketWiretap
+    ));
+
+    bmGrid.appendChild(makeBmCard(
+        '#38bdf8',
+        '🛡️',
+        BM_SHIELD_PRICE + ' 🪙',
+        'Шифратор штаба (24 ч.)',
+        'Глушит любые жучки в штабе выбранной партии на 24 часа. Враг сгорит в «Ведомостях».',
+        makeFactionSel('bmShieldFactionSelect'),
+        'Включить защиту за ' + BM_SHIELD_PRICE + ' 🪙',
+        '#0369a1',
+        buyBlackMarketShield
+    ));
 }
 
 if (typeof refreshShopWidgets === 'function') {

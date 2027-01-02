@@ -145,6 +145,7 @@ function claimDailyQuestReward(questId) {
 
     toast('🎁 Награда получена: +' + qDef.rewardOv + ' ОВ и +' + qDef.rewardGroshi + ' 🪙!', 'success');
 }
+
 if (typeof calculateUserInfluence === 'function') {
     const origCalcInfluenceQuests = calculateUserInfluence;
     calculateUserInfluence = function (userName) {
@@ -157,55 +158,57 @@ if (typeof calculateUserInfluence === 'function') {
 
         if (bonus > 0) {
             res.points = (Number(res.points) || 0) + bonus;
-            if (typeof getRankByPoints === 'function') {
-                const rInfo = getRankByPoints(res.points);
-                if (rInfo) {
-                    res.rankTitle = rInfo.title || res.rankTitle;
-                    res.nextRankPoints = rInfo.next || res.nextRankPoints;
-                }
+            if (typeof getInfluenceRankState === 'function') {
+                Object.assign(res, getInfluenceRankState(res.points));
             }
         }
         return res;
     };
 }
 
-document.addEventListener('click', function (e) {
-    if (isGuestUser()) return;
-    const target = e.target;
-    if (!target) return;
+// Квест «комментарии» — считаем только реально добавленные комментарии
+if (typeof addComment === 'function') {
+    const origAddCommentQuest = addComment;
+    addComment = function (postId) {
+        const post = posts.find(function (p) { return p && p.id === postId; });
+        const before = post && Array.isArray(post.comments) ? post.comments.length : 0;
+        origAddCommentQuest(postId);
+        const after = post && Array.isArray(post.comments) ? post.comments.length : 0;
+        if (after > before && !isGuestUser()) advanceDailyQuest('comments', 1);
+    };
+}
 
-    const reactBtn = target.closest('.reaction-btn, [onclick*="Reaction"], [onclick*="reaction"], [onclick*="reactTo"]');
-    if (reactBtn) {
-        const card = reactBtn.closest('.post-card');
-        let postId = null;
-        if (card) {
-            const cBtn = card.querySelector('[onclick*="toggleComments("]');
-            const m = cBtn ? String(cBtn.getAttribute('onclick')).match(/toggleComments\((\d+)\)/) : null;
-            if (m) postId = Number(m[1]);
+// Квест «опрос» — считаем только реальное голосование
+if (typeof voteInPostPoll === 'function') {
+    const origVotePollQuest = voteInPostPoll;
+    voteInPostPoll = function (postId, optionIndex) {
+        const post = posts.find(function (p) { return p && p.id === postId; });
+        const beforeOpt = post && post.poll && Array.isArray(post.poll.options) ? post.poll.options[optionIndex] : null;
+        const hadVote = Boolean(beforeOpt && Array.isArray(beforeOpt.voters) && currentUser && beforeOpt.voters.includes(currentUser.name));
+
+        origVotePollQuest(postId, optionIndex);
+
+        const afterPost = posts.find(function (p) { return p && p.id === postId; });
+        const afterOpt = afterPost && afterPost.poll && Array.isArray(afterPost.poll.options) ? afterPost.poll.options[optionIndex] : null;
+        const hasVote = Boolean(afterOpt && Array.isArray(afterOpt.voters) && currentUser && afterOpt.voters.includes(currentUser.name));
+
+        if (!hadVote && hasVote && !isGuestUser()) advanceDailyQuest('poll', 1);
+    };
+}
+
+// Квест «реакции» — считаем реакции на постах, а не чат
+if (typeof togglePostReaction === 'function') {
+    const origTogglePostReactionQuest = togglePostReaction;
+    togglePostReaction = function (event, postId, emoji) {
+        const post = posts.find(function (p) { return p && p.id === postId; });
+        const before = post && post.userReactions && currentUser ? post.userReactions[currentUser.name] : undefined;
+        origTogglePostReactionQuest(event, postId, emoji);
+        const after = post && post.userReactions && currentUser ? post.userReactions[currentUser.name] : undefined;
+        if (!isGuestUser() && after && after !== before) {
+            advanceDailyQuest('reacts', 1, postId);
         }
-        advanceDailyQuest('reacts', 1, postId || ('r_' + Date.now()));
-        return;
-    }
-
-    const pollOpt = target.closest('.poll-option, [onclick*="vote"], [onclick*="Poll"]');
-    if (pollOpt && !(pollOpt.id && pollOpt.id.includes('togglePollBuilder'))) {
-        advanceDailyQuest('poll', 1);
-        return;
-    }
-
-    const commentSendBtn = target.closest('[onclick*="addComment("]');
-    if (commentSendBtn) {
-        setTimeout(function () { advanceDailyQuest('comments', 1); }, 100);
-    }
-}, true);
-
-document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter' || isGuestUser()) return;
-    const inp = e.target;
-    if (inp && inp.classList && inp.classList.contains('comment-input') && inp.value.trim()) {
-        setTimeout(function () { advanceDailyQuest('comments', 1); }, 100);
-    }
-}, true);
+    };
+}
 
 function renderDailyQuestsWidget() {
     const rightCol = document.querySelector('.feed-right-col');
@@ -223,7 +226,7 @@ function renderDailyQuestsWidget() {
     box.innerHTML = '';
 
     const head = document.createElement('div');
-    head.className = 'online-widget-head';
+    head.className = 'online-widget-header';
     const titleWrap = document.createElement('div');
     titleWrap.className = 'online-widget-title';
     const titleSpan = document.createElement('span');

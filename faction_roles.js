@@ -211,7 +211,11 @@ function switchFactionHubTab(tabName) {
 function saveFactionSettingsFromHub(factionId) {
     const f = Array.isArray(factions) ? factions.find(function (x) { return x && x.id === factionId; }) : null;
     if (!f) return;
-
+    const canEdit = isDev() || f.leader === currentUser.name || hasFactionPerm(f, currentUser.name, 'canEdit');
+    if (!canEdit) {
+        toast('Нет прав на изменение настроек движения.', 'error');
+        return;
+    }
     const newName = document.getElementById('hubEditFactionName').value.trim();
     const newDesc = document.getElementById('hubEditFactionDesc').value.trim();
     const newColor = document.getElementById('hubEditFactionColor').value;
@@ -271,6 +275,7 @@ function renderFactionHubTabs(f) {
         extraPanel.id = 'factionHubExtraPanel';
         modalBox.appendChild(extraPanel);
     }
+    extraPanel.style.display = 'none';
 
     const showRoles = activeFactionHubTab === 'roles';
     if (creatorBox) creatorBox.style.display = (showRoles && isLeaderOrDev) ? 'flex' : 'none';

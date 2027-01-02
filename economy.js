@@ -289,8 +289,7 @@ if (typeof renderProfile === 'function') {
         if (metaEl && targetName !== 'Управа Людограда' && targetName !== 'Гость' && !metaEl.innerHTML.includes('🪙')) {
             metaEl.innerHTML += ' • <strong style="color:var(--gold);">' + formatGroshi(getUserBalance(targetName)) + '</strong>';
         }
-        if (actionsBox && targetName !== currentUser.name && !isGuestUser() && targetName !== 'Управа Людограда' && !actionsBox.querySelector('.transfer-passport-btn')) {
-            const btn = document.createElement('button');
+if (actionsBox && targetName !== currentUser.name && !isGuestUser() && targetName !== 'Управа Людограда' && !actionsBox.querySelector('.transfer-passport-btn') && !actionsBox.querySelector('#passportMoreDropdown')) {
             btn.type = 'button';
             btn.className = 'faction-edit-btn action-sm transfer-passport-btn';
             btn.style.borderColor = 'rgba(251, 191, 36, 0.5)';
