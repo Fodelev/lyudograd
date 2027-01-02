@@ -22,7 +22,6 @@ const CLOUD_STATE_KEYS = {
     rp_chats: 'chats',
     rp_factions: 'factions',
     rp_suggestions: 'suggestions',
-    rp_users_registry: 'users_registry',
     rp_notifications: 'notifications',
     rp_economy: 'economy',
     rp_shop: 'shop',
@@ -114,18 +113,6 @@ const lastLocalWriteTime = {};
 function applyCloudStateRow(key, data, force) {
     if (!data) return;
     if (!force && lastLocalWriteTime[key] && (Date.now() - lastLocalWriteTime[key] < 4000)) return;
-
-    if (key === 'users_registry' && typeof data === 'object' && !Array.isArray(data)) {
-        if (!force && statePushInFlight['users_registry']) return;
-        const merged = Object.assign({}, usersRegistry, data);
-        if (JSON.stringify(usersRegistry) !== JSON.stringify(merged)) {
-            usersRegistry = merged;
-            writeLocalState('rp_users_registry', usersRegistry);
-            if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
-            if (typeof renderDailyQuestsWidget === 'function') renderDailyQuestsWidget();
-        }
-        return;
-    }
 
     if (key === 'economy' && typeof data === 'object' && !Array.isArray(data)) {
         if (!force && statePushInFlight['economy']) return;
@@ -510,9 +497,14 @@ async function updateMyLastSeenInCloud() {
         writeLocalState('rp_users_registry', usersRegistry);
         if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
     }
-    try {
-        await sbClient.from('profiles').update({ last_seen: nowIso }).eq('name', currentUser.name);
-    } catch (e) {}
+    if (currentUser.id) {
+        try {
+            await sbClient.from('profiles').update({ last_seen: nowIso }).eq('id', currentUser.id);
+        } catch (e) {}
+        try {
+            await sbClient.from('profiles').update({ lastSeen: nowIso }).eq('id', currentUser.id);
+        } catch (e) {}
+    }
     if (typeof pushStateToCloud === 'function' && typeof usersRegistry === 'object') {
         pushStateToCloud('users_registry', usersRegistry);
     }
@@ -553,6 +545,14 @@ async function syncProfilesLastSeenFromCloud() {
         }
     } catch (e) {}
 }
+
+let lastActivityPingTs = 0;
+document.addEventListener('click', function () {
+    if (Date.now() - lastActivityPingTs > 15000) {
+        lastActivityPingTs = Date.now();
+        updateMyLastSeenInCloud();
+    }
+});
 
 initCloudSync();
 
