@@ -248,14 +248,23 @@ function applyCloudStateRow(key, data, force) {
                 const bestSeen = (prev.lastSeen && incoming.lastSeen)
                     ? (new Date(prev.lastSeen) > new Date(incoming.lastSeen) ? prev.lastSeen : incoming.lastSeen)
                     : (incoming.lastSeen || prev.lastSeen || null);
-                if (prev.lastSeen !== bestSeen || !prev.name) {
-                    usersRegistry[uName] = Object.assign({}, prev, incoming, { lastSeen: bestSeen });
+                const mergedUser = Object.assign({}, prev, incoming, { lastSeen: bestSeen });
+                if (JSON.stringify(prev) !== JSON.stringify(mergedUser)) {
+                    usersRegistry[uName] = mergedUser;
+                    if (typeof currentUser !== 'undefined' && currentUser && currentUser.name === uName) {
+                        Object.assign(currentUser, mergedUser);
+                        writeLocalState('rp_current_user', currentUser);
+                    }
                     changed = true;
                 }
             });
             if (changed) {
                 writeLocalState('rp_users_registry', usersRegistry);
                 if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+                if (typeof renderPosts === 'function') renderPosts();
+                if (typeof renderChats === 'function') renderChats();
+                const pp = document.getElementById('profile');
+                if (pp && pp.classList.contains('active') && typeof renderProfile === 'function') renderProfile();
             }
         }
         return;
@@ -803,10 +812,13 @@ async function logoutUser() {
 }
 
 async function pushProfileToCloud(userObj) {
-    if (!sbClient || !userObj || !userObj.id) return;
+    if (!sbClient || !userObj) return;
+    if (typeof pushStateToCloud === 'function' && typeof usersRegistry === 'object') {
+        pushStateToCloud('users_registry', usersRegistry);
+    }
+    if (!userObj.id) return;
     try {
-        await sbClient.from('profiles').upsert({
-            id: userObj.id,
+        await sbClient.from('profiles').update({
             name: userObj.name,
             username: userObj.username,
             bio: userObj.bio || '',
@@ -815,11 +827,8 @@ async function pushProfileToCloud(userObj) {
             role: userObj.role || 'user',
             status: userObj.status || 'active',
             last_seen: userObj.lastSeen || new Date().toISOString()
-        });
+        }).eq('id', userObj.id);
     } catch (e) {}
-    if (typeof pushStateToCloud === 'function' && typeof usersRegistry === 'object') {
-        pushStateToCloud('users_registry', usersRegistry);
-    }
 }
 
 async function uploadProfileImageToCloud(file, type) {

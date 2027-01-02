@@ -366,6 +366,9 @@ function persistUser(targetName) {
     const u = usersRegistry[targetName];
     if (!u) return;
     localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+    if (typeof pushStateToCloud === 'function') {
+        pushStateToCloud('users_registry', usersRegistry);
+    }
     if (u.id) {
         if (typeof pushProfileToCloud === 'function') pushProfileToCloud(u);
     } else {
