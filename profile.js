@@ -1263,13 +1263,23 @@ function toggleGodActionsMenu(event) {
     if (menu) menu.classList.toggle('open');
 }
 
-function toggleArchitectFavorite(targetName) {
+async function toggleArchitectFavorite(targetName) {
     if (!isDev()) return;
     const u = usersRegistry[targetName];
     if (!u || isProtectedUser(targetName)) return;
 
     u.isArchitectFavorite = !u.isArchitectFavorite;
-    persistUser(targetName);
+    usersRegistry[targetName] = normalizeUser(u, targetName);
+    localStorage.setItem('rp_users_registry', JSON.stringify(usersRegistry));
+
+    if (typeof sbClient !== 'undefined' && sbClient) {
+        try {
+            await sbClient.from('app_state').upsert(
+                { key: 'users_registry', data: usersRegistry },
+                { onConflict: 'key' }
+            );
+        } catch (e) {}
+    }
 
     if (u.isArchitectFavorite && typeof addNotification === 'function') {
         addNotification(targetName, currentUser.name, 'даровал(а) вам ачивку «✨ Любимец Архитектора»!', 'profile');
