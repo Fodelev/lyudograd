@@ -464,6 +464,17 @@ async function deleteAttachmentsFromCloud(attachments) {
     }
 }
 
+function forceRenderAllSyncedViews() {
+    if (typeof renderPosts === 'function') renderPosts();
+    if (typeof renderChats === 'function') renderChats();
+    if (typeof renderFactions === 'function') renderFactions();
+    if (typeof renderSuggestions === 'function') renderSuggestions();
+    if (typeof renderOnlineWidget === 'function') renderOnlineWidget();
+    if (typeof renderNewsTicker === 'function') renderNewsTicker();
+    if (typeof renderDailyQuestsWidget === 'function') renderDailyQuestsWidget();
+    if (typeof updateNotifBadge === 'function') updateNotifBadge();
+}
+
 async function initCloudSync() {
     if (typeof window.supabase === 'undefined' || !window.supabase.createClient) {
         setCloudStatus('🔴 Локальный режим', '#f87171');
@@ -476,14 +487,24 @@ async function initCloudSync() {
     await pullAllCloudState(true);
     await syncProfilesLastSeenFromCloud();
     await updateMyLastSeenInCloud();
+    forceRenderAllSyncedViews();
     subscribeToCloudRealtime();
+
+    // Повторная подстраховка через 2.5 сек (на случай если первый запрос к Supabase моргнул)
+    setTimeout(async function () {
+        await pullAllCloudState(true);
+        await syncProfilesLastSeenFromCloud();
+        forceRenderAllSyncedViews();
+    }, 2500);
 
     setInterval(function () {
         if (document.hidden) return;
+        pullAllCloudState(false);
         updateMyLastSeenInCloud();
         syncProfilesLastSeenFromCloud();
-    }, 45000);
+    }, 25000);
 }
+
 
 async function updateMyLastSeenInCloud() {
     if (!sbClient || typeof currentUser === 'undefined' || !currentUser || !currentUser.name || currentUser.name === 'Гость') return;
